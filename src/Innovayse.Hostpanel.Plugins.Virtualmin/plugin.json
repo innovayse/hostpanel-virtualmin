@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "id": "virtualmin",
+  "name": "Virtualmin",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Creates, suspends, changes and removes hosting accounts on servers running the Virtualmin control panel.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#2563eb",
+  "tags": ["hosting", "control-panel", "provisioning", "virtualmin"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Virtualmin.Application.VirtualminPanelPlugin",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-virtualmin#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-virtualmin/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": [
+    "provisioningPanel"
+  ],
+  "serverModules": [
+    "virtualmin"
+  ]
+}
