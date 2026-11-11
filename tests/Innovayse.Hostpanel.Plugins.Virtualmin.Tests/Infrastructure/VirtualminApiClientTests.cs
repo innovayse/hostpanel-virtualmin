@@ -71,17 +71,39 @@ public sealed class VirtualminApiClientTests
         Assert.True(reply.Succeeded);
         var entry = Assert.Single(reply.Entries);
         Assert.Equal("example.test", entry.Name);
-        Assert.Equal("Pro", entry.First("Plan name"));
+        Assert.Equal("Pro", entry.First("plan"));
     }
 
-    /// <summary>A list that matched nothing has no data member, and reads as a successful empty list.</summary>
+    /// <summary>An unfiltered list of nothing is a successful empty list.</summary>
     [Fact]
-    public async Task SendAsync_ListWithoutMatch_ReturnsNoEntries()
+    public async Task SendAsync_ListOfNothing_ReturnsNoEntries()
     {
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.FindDomain("none.test"), CancellationToken.None);
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
 
         Assert.True(reply.Succeeded);
         Assert.Empty(reply.Entries);
+    }
+
+    /// <summary>A list answer with no data member at all also reads as a successful empty list.</summary>
+    [Fact]
+    public async Task SendAsync_ListWithoutADataMember_ReturnsNoEntries()
+    {
+        _panel.ForcedBody = """{"status":"success"}""";
+
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
+
+        Assert.True(reply.Succeeded);
+        Assert.Empty(reply.Entries);
+    }
+
+    /// <summary>A domain filter that matches nothing fails with the panel's own sentence, as the panel's source does, and is a failed reply, not an exception.</summary>
+    [Fact]
+    public async Task SendAsync_DomainFilterWithoutMatch_ReturnsTheMissingDomainFailure()
+    {
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.FindDomain("none.test"), CancellationToken.None);
+
+        Assert.False(reply.Succeeded);
+        Assert.True(VirtualminNoMatch.IsNoDomain(reply.Error, "none.test"));
     }
 
     /// <summary>A call the panel refuses is a failed reply carrying the panel's text, not an exception.</summary>
