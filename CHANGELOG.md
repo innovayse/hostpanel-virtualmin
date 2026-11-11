@@ -14,3 +14,4 @@ All notable changes to this plugin are documented here. The format follows
 - Single sign on is answered as not supported, because the remote API cannot start a session for another user.
 - The tests run the SDK's `ProvisioningContract` checks against a fake panel.
 - Marketplace listing: tags in `plugin.json`, a cover and three screenshots in `screenshots/` shipped in the package, with their editable SVG sources in `design/`.
+- The plugin icon, the cover and the screenshots show the official Virtualmin logo, unaltered.

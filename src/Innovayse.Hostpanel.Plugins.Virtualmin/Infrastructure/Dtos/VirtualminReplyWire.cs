@@ -9,4 +9,4 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Infrastructure.Dtos;
 internal sealed record VirtualminReplyWire(
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("error")] string? Error,
-    [property: JsonPropertyName("data")] IReadOnlyList<VirtualminEntryWire>? Data);
+    [property: JsonPropertyName("data")] IReadOnlyList<VirtualminEntryWire?>? Data);

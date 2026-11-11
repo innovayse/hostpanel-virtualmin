@@ -54,6 +54,36 @@ internal static class VirtualminDomainRules
         return value.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.' or '-');
     }
 
+    /// <summary>Tells whether a text holds a control character. The remote API splits a value at a line break into separate arguments, so no value that carries one may be sent.</summary>
+    /// <param name="value">The text.</param>
+    /// <returns><see langword="true"/> when any character is a control character.</returns>
+    public static bool HasControlCharacters(string value)
+    {
+        return value.Any(char.IsControl);
+    }
+
+    /// <summary>Checks a password before it is sent: it is not empty and holds no control character.</summary>
+    /// <param name="value">The password.</param>
+    /// <returns><see langword="true"/> when the password can be sent.</returns>
+    public static bool IsPassword(string? value)
+    {
+        return !string.IsNullOrEmpty(value) && !HasControlCharacters(value);
+    }
+
+    /// <summary>Checks an e-mail address minimally: one at sign with text on both sides, a dot in the domain part, no blank and no control character.</summary>
+    /// <param name="value">The address, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the address has that shape; it is a guard against sending junk, not a full address check.</returns>
+    public static bool IsEmail(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        {
+            return false;
+        }
+
+        var parts = value.Split('@');
+        return parts.Length == 2 && parts[0].Length > 0 && parts[1].Contains('.') && !parts[1].StartsWith('.') && !parts[1].EndsWith('.');
+    }
+
     /// <summary>Checks one label of a domain name.</summary>
     /// <param name="label">The label.</param>
     /// <returns><see langword="true"/> when it is 1 to 63 letters, digits or hyphens and does not start or end with a hyphen.</returns>

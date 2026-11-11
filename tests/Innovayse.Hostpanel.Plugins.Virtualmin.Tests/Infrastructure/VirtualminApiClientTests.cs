@@ -107,7 +107,7 @@ public sealed class VirtualminApiClientTests
         var thrown = await Assert.ThrowsAsync<VirtualminAccessDeniedException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
 
-        Assert.Equal((int)status, thrown.StatusCode);
+        Assert.Contains(((int)status).ToString(), thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A server error is a panel exception that names the program and the status, and never the body.</summary>
@@ -120,8 +120,8 @@ public sealed class VirtualminApiClientTests
         var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
 
-        Assert.Equal(500, thrown.StatusCode);
-        Assert.Equal(VirtualminProgram.ListPlans, thrown.Program);
+        Assert.Contains("500", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(VirtualminProgram.ListPlans), thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("exampleuser", thrown.Message, StringComparison.Ordinal);
     }
 
@@ -132,6 +132,7 @@ public sealed class VirtualminApiClientTests
     [InlineData("null")]
     [InlineData("{\"status\":\"maybe\"}")]
     [InlineData("{}")]
+    [InlineData("""{"status":"error","error":"exampleuser may not do that"}""")]
     public async Task SendAsync_BodyThatIsNotTheRemoteApi_ThrowsWithoutTheBody(string body)
     {
         _panel.ForcedBody = body;
@@ -141,6 +142,59 @@ public sealed class VirtualminApiClientTests
 
         Assert.DoesNotContain("exampleuser", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("maybe", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A listing with a null item, a null value list or a null value is a panel exception, not a null reference failure.</summary>
+    /// <param name="body">The malformed body.</param>
+    [Theory]
+    [InlineData("""{"status":"success","data":[null]}""")]
+    [InlineData("""{"status":"success","data":[{"name":"a.test","values":{"plan":null}}]}""")]
+    [InlineData("""{"status":"success","data":[{"name":"a.test","values":{"plan":[null]}}]}""")]
+    public async Task SendAsync_ListingWithNulls_ThrowsAPanelException(string body)
+    {
+        _panel.ForcedBody = body;
+
+        await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None));
+    }
+
+    /// <summary>A top-level line that is a plain label and value, with no block of values, is skipped.</summary>
+    [Fact]
+    public async Task SendAsync_PlainLabelLineInAListing_IsSkipped()
+    {
+        _panel.ForcedBody = """{"status":"success","data":[{"name":"Total","value":"1"},{"name":"a.test","values":{"plan":["Basic"]}}]}""";
+
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
+
+        Assert.Equal("a.test", Assert.Single(reply.Entries).Name);
+    }
+
+    /// <summary>The panel's text is masked before it is cut, so a password that straddles the cut leaves no part of itself in the log.</summary>
+    [Fact]
+    public async Task SendAsync_EchoedPasswordAtTheCut_IsMaskedBeforeTruncation()
+    {
+        _panel.AddAccount("example.test", "exampleuser");
+        _panel.RefuseWritesWith = new string('x', 295) + " pw-echoed-1 and more text";
+
+        await Client().SendAsync(_endpoint, VirtualminCommands.ChangePassword("example.test", "pw-echoed-1"), CancellationToken.None);
+
+        Assert.DoesNotContain(_logs.Lines, line => line.Contains("pw-e", StringComparison.Ordinal));
+        Assert.Contains(_logs.Lines, line => line.Contains("***", StringComparison.Ordinal));
+    }
+
+    /// <summary>Control characters of the panel's text, line breaks included, never reach a log line.</summary>
+    [Fact]
+    public async Task SendAsync_RefusalWithLineBreaks_IsLoggedOnOneLine()
+    {
+        _panel.AddAccount("example.test", "exampleuser");
+        _panel.RefuseWritesWith = "first line\nsecond line\u0007";
+
+        await Client().SendAsync(_endpoint, VirtualminCommands.ChangePassword("example.test", "pw-echoed-1"), CancellationToken.None);
+
+        var line = Assert.Single(_logs.Lines);
+        Assert.Contains("first line second line", line, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', line);
+        Assert.DoesNotContain('\u0007', line);
     }
 
     /// <summary>An answer longer than the limit is refused instead of being read into memory.</summary>

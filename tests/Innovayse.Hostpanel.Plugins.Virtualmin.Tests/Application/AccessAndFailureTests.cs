@@ -16,7 +16,7 @@ public sealed class AccessAndFailureTests
     /// <returns>The records, each as a one-element argument list.</returns>
     public static TheoryData<string?, string?> UnusableCredentials()
     {
-        return new TheoryData<string?, string?> { { null, "pw" }, { "admin", null }, { "admin", string.Empty } };
+        return new TheoryData<string?, string?> { { null, "pw" }, { "admin", null }, { "admin", string.Empty }, { "ad:min", "pw" }, { "admin", "pw\nx" }, { "ad\nmin", "pw" } };
     }
 
     /// <summary>With no usable credentials every operation is refused as access denied without calling the panel.</summary>

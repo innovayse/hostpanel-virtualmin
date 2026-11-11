@@ -159,14 +159,14 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     /// <param name="command">The call that was made.</param>
     /// <param name="status">The HTTP status, for the failure.</param>
     /// <returns>The reply.</returns>
-    /// <exception cref="VirtualminPanelException">The status word is neither <c>success</c> nor <c>failure</c>.</exception>
+    /// <exception cref="VirtualminPanelException">The status word is neither <c>success</c> nor <c>failure</c>, or the listing is malformed.</exception>
     private VirtualminReply ToReply(VirtualminReplyWire wire, VirtualminCommand command, int status)
     {
         if (string.Equals(wire.Status, SuccessStatus, StringComparison.OrdinalIgnoreCase))
         {
             var entries = (wire.Data ?? [])
-                .Select(entry => new VirtualminEntry(entry.Name ?? string.Empty, entry.Values ?? new Dictionary<string, IReadOnlyList<string>>()))
-                .Where(entry => entry.Name.Length > 0)
+                .Select(entry => ToEntry(entry, command, status))
+                .OfType<VirtualminEntry>()
                 .ToList();
             return VirtualminReply.Success(entries);
         }
@@ -180,26 +180,50 @@ internal sealed class VirtualminApiClient : IVirtualminApi
         throw new VirtualminPanelException(command.Program, status, "the answer has no known status");
     }
 
-    /// <summary>Shortens the panel's error text for the log and hides any secret argument of the call that the panel echoed back.</summary>
+    /// <summary>Maps one block of a list answer, refusing a malformed one.</summary>
+    /// <param name="wire">The block as parsed; <see langword="null"/> when the JSON held a null item.</param>
+    /// <param name="command">The call that was made.</param>
+    /// <param name="status">The HTTP status, for the failure.</param>
+    /// <returns>The entry, or <see langword="null"/> for a top-level line that is a plain label and value, not a block of values.</returns>
+    /// <exception cref="VirtualminPanelException">The block, one of its value lists or one of their items is null.</exception>
+    private static VirtualminEntry? ToEntry(VirtualminEntryWire? wire, VirtualminCommand command, int status)
+    {
+        if (wire is null)
+        {
+            throw new VirtualminPanelException(command.Program, status, "the listing holds an empty item");
+        }
+
+        if (wire.Values is null)
+        {
+            return null;
+        }
+
+        var values = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var pair in wire.Values)
+        {
+            if (pair.Value is null || pair.Value.Any(item => item is null))
+            {
+                throw new VirtualminPanelException(command.Program, status, "the listing holds an empty value");
+            }
+
+            values[pair.Key] = pair.Value.OfType<string>().ToList();
+        }
+
+        return string.IsNullOrEmpty(wire.Name) ? null : new VirtualminEntry(wire.Name, values);
+    }
+
+    /// <summary>Cleans the panel's error text of the call's own values and control characters, then shortens it, for the log.</summary>
     /// <param name="error">The panel's error text, or <see langword="null"/>.</param>
-    /// <param name="command">The call, whose secret arguments are hidden.</param>
+    /// <param name="command">The call, whose values are hidden.</param>
     /// <returns>The text to log.</returns>
     private static string Describe(string? error, VirtualminCommand command)
     {
-        if (string.IsNullOrWhiteSpace(error))
+        var text = VirtualminErrorText.Scrub(error, command);
+        if (text.Length == 0)
         {
             return "no text";
         }
 
-        var text = error.Length <= MaxLoggedErrorLength ? error : error[..MaxLoggedErrorLength];
-        foreach (var parameter in command.Parameters)
-        {
-            if (parameter.IsSecret && !string.IsNullOrEmpty(parameter.Value))
-            {
-                text = text.Replace(parameter.Value, VirtualminSecrets.Mask, StringComparison.Ordinal);
-            }
-        }
-
-        return text;
+        return text.Length <= MaxLoggedErrorLength ? text : text[..MaxLoggedErrorLength];
     }
 }

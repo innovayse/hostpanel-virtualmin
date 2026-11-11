@@ -79,6 +79,29 @@ public sealed class ChangePackageTests
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
+    /// <summary>An account already on a plan the panel no longer lists is a success: the plan list is not even read.</summary>
+    [Fact]
+    public async Task ChangePackage_AlreadyOnAPlanThePanelNoLongerLists_IsAlreadyAppliedWithoutReadingPlans()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username, "Retired");
+
+        var result = await _harness.Plugin.ChangePackageAsync(Change("Retired"), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(0, _harness.Panel.CallsTo("list-plans"));
+        Assert.Equal(0, _harness.Panel.CallsTo("modify-domain"));
+    }
+
+    /// <summary>An account the panel does not hold is not found before the plan list is read.</summary>
+    [Fact]
+    public async Task ChangePackage_UnknownAccount_IsNotFoundWithoutReadingPlans()
+    {
+        var result = await _harness.Plugin.ChangePackageAsync(Change("Gold", "none.test"), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
+        Assert.Equal(0, _harness.Panel.CallsTo("list-plans"));
+    }
+
     /// <summary>The SDK's unknown-account check passes for every operation that takes an account.</summary>
     [Fact]
     public async Task UnknownAccount_SatisfiesTheSdkContract()

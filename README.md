@@ -104,22 +104,52 @@ The package is signed with an Ed25519 key that belongs to Innovayse. The private
 [rules/plugin.md](rules/plugin.md) describes the steps: bump the version in the project file and in `plugin.json`, add a
 `CHANGELOG.md` section, merge to `main` with a green `ci.yml`, push the tag `vX.Y.Z`, and approve the `release` environment.
 
-## Assumptions to verify against a real server
+## What was checked against the panel's source
 
-The behaviour below follows the panel's published remote API and has been tested only against the fake panel. Confirm it on a
-Virtualmin server before the first release:
+The plugin follows the panel's own source (the public `virtualmin-gpl` repository: `remote.cgi`, `json-lib.pl`,
+`list-domains.pl`, `list-plans.pl`, `create-domain.pl`, `modify-domain.pl`, `disable-domain.pl` and
+`virtual-server-lib-funcs.pl`), and the fake panel in the tests answers the way that source does:
 
-- `remote.cgi` reads the program, `json` and the arguments from a POST body as it does from a query string, and an argument
-  with an empty value is read as a switch.
-- A `list-domains` that matches nothing answers success with no `data` member, not a failure.
-- The labels of the multi-line listing are `Plan name`, `Disabled`, `Server block quota`, `Server quota used`,
-  `Bandwidth limit` and `Bandwidth usage` (all in `Domain/VirtualminFields.cs`); quota is counted in 1 KB blocks and traffic in
-  bytes (`Domain/VirtualminDomainReader.cs`); `Disabled` is present only for a disabled server.
-- `create-domain` accepts `limits-from-plan` and `default-features`, and `modify-domain` accepts `apply-plan` to change the
-  plan and apply its limits.
-- The words in an error text that tell a rejected password, user name, domain or limit apart
-  (`Domain/VirtualminRefusals.cs`). A text with none of them is reported as the other reason.
+- `remote.cgi` reads the arguments with `ReadParse`, so a POST body works like a query string; an argument with an empty value is
+  passed as a switch; a value is split at each line break into separate arguments, which is why a password, a reason or a
+  description with a control character is never sent.
+- The JSON form of a multi-line listing names each block by its first line and lower-cases each printed label, replacing spaces
+  with underscores. The plugin reads `plan`, `disabled`, `server_block_quota`, `server_byte_quota_used`, `bandwidth_byte_limit`
+  and `bandwidth_byte_usage` of a server and `name` of a plan (`Domain/VirtualminFields.cs`). A plan listing names each block by
+  the plan's id. The disk quota is counted in quota blocks, taken as 1 KB (`Domain/VirtualminDomainReader.cs`); a figure that
+  overflows once scaled is dropped.
+- `list-domains --domain x` and `--user x` do not answer an empty list for a name the panel does not hold: they fail with
+  `Virtual server x does not exist` and `No top-level domain owned by x exists`. The plugin recognises exactly those two
+  sentences as "not there" (`Domain/VirtualminNoMatch.cs`) and treats every other failure as a failure.
+- `disable-domain` and `enable-domain` fail on a repeat, so the plugin reads the account before and after.
+
+## Behaviour to know
+
+- A refusal is reported to the host only when its text is a recognised final one (a rejected password, user name or domain, a
+  reached limit). Any other refusal is an unknown outcome: the call throws and the host retries. The panel's text is first cleaned
+  of the call's own values, so a domain such as `mypassword.com` is not read as a password refusal.
+- A create for a user name that already owns another domain is refused as a user name problem; one that owns the requested domain
+  is the host's own earlier attempt and answers already applied.
+- An e-mail address that is clearly not one is left out of a create. Free texts (the suspend reason, the client name) have control
+  characters replaced by spaces.
+- A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan.
+- The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A server with so many accounts that the
+  whole list passes that size cannot be listed or connection-tested, and the call fails instead of returning a partial list.
+
+## Assumptions still to verify on a server
+
+- `create-domain` accepts `limits-from-plan`, `default-features`, `plan`, `email` and `desc`, and `modify-domain` accepts
+  `apply-plan` (all present in the sources above); the words of the recognised refusals (`Domain/VirtualminRefusals.cs`) are
+  matched by keyword and have not been seen on a live server.
+- The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
 - The connection test reports no panel version: the plugin does not read one.
+
+## Brand assets
+
+Virtualmin and its logo belong to their owner. The logo in `assets/icon.svg` and in the images under `design/` and `screenshots/`
+is the official mark, unaltered, used only to identify the integration; it does not mean the owner endorses this plugin. Source:
+https://github.com/virtualmin/virtualmin-gpl/blob/master/images/brand.svg (the logo file of the panel's own repository; the same
+mark is on https://www.virtualmin.com/). Only a role and a title were added to the icon file.
 
 ## Security
 

@@ -91,4 +91,58 @@ public sealed class VirtualminDomainRulesTests
         Assert.True(VirtualminDomainRules.IsUsername(new string('a', VirtualminDomainRules.MaxUsernameLength)));
         Assert.False(VirtualminDomainRules.IsUsername(new string('a', VirtualminDomainRules.MaxUsernameLength + 1)));
     }
+
+    /// <summary>A password with text and no control character can be sent; an empty one or one with a line break, which the remote API would split into arguments, cannot.</summary>
+    /// <param name="password">The password.</param>
+    /// <param name="expected">Whether it can be sent.</param>
+    [Theory]
+    [InlineData("S3cret-pass-1", true)]
+    [InlineData("pass word with spaces", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("two\nlines", false)]
+    [InlineData("tab\there", false)]
+    public void IsPassword_DecidesWhatCanBeSent(string? password, bool expected)
+    {
+        Assert.Equal(expected, VirtualminDomainRules.IsPassword(password));
+    }
+
+    /// <summary>A plain address is accepted.</summary>
+    /// <param name="email">The address.</param>
+    [Theory]
+    [InlineData("owner@example.test")]
+    [InlineData("first.last+tag@mail.example.test")]
+    public void IsEmail_PlainAddress_IsAccepted(string email)
+    {
+        Assert.True(VirtualminDomainRules.IsEmail(email));
+    }
+
+    /// <summary>Text that is clearly not an address is refused, so it is never sent.</summary>
+    /// <param name="email">The text.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("no-at-sign")]
+    [InlineData("two@@example.test")]
+    [InlineData("a@b@example.test")]
+    [InlineData("@example.test")]
+    [InlineData("owner@localhost")]
+    [InlineData("owner@.example.test")]
+    [InlineData("owner@example.test.")]
+    [InlineData("own er@example.test")]
+    [InlineData("owner@example.test\n--pass x")]
+    public void IsEmail_NotAnAddress_IsRefused(string? email)
+    {
+        Assert.False(VirtualminDomainRules.IsEmail(email));
+    }
+
+    /// <summary>Control characters are found anywhere in a text.</summary>
+    [Fact]
+    public void HasControlCharacters_FindsLineBreaksAndTabs()
+    {
+        Assert.True(VirtualminDomainRules.HasControlCharacters("a\nb"));
+        Assert.True(VirtualminDomainRules.HasControlCharacters("a\u0000"));
+        Assert.False(VirtualminDomainRules.HasControlCharacters("plain text"));
+    }
 }

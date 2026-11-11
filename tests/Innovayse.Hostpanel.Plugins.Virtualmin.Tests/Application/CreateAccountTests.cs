@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Application;
@@ -67,18 +68,33 @@ public sealed class CreateAccountTests
         Assert.Equal(1, _harness.Panel.CallsTo("create-domain"));
     }
 
-    /// <summary>A user name that already owns another domain is answered as the existing account, naming its domain so the host can tell whose it is.</summary>
+    /// <summary>A user name that already owns the requested domain is the host's own earlier attempt: already applied, with that domain, and nothing is created.</summary>
     [Fact]
-    public async Task CreateAccount_UserNameAlreadyOwnsADomain_AnswersAlreadyAppliedWithThatDomain()
+    public async Task CreateAccount_UserNameAlreadyOwnsTheRequestedDomain_AnswersAlreadyApplied()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+
+        var result = await _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(PluginHarness.Domain, result.ProvisioningRef);
+        Assert.Equal(PluginHarness.Domain, result.ExistingDomain);
+        Assert.Equal(0, _harness.Panel.CallsTo("create-domain"));
+    }
+
+    /// <summary>A user name that already owns another domain belongs to a different account, so the create is refused as a user name problem and nothing is created or changed.</summary>
+    [Fact]
+    public async Task CreateAccount_UserNameOwnsAnotherDomain_IsRefusedAsUsernameInvalid()
     {
         _harness.Panel.AddAccount("other.test", PluginHarness.Username);
 
         var result = await _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
-        Assert.Equal("other.test", result.ProvisioningRef);
-        Assert.Equal("other.test", result.ExistingDomain);
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.UsernameInvalid, result.Reason);
+        Assert.Null(result.ProvisioningRef);
         Assert.Equal(0, _harness.Panel.CallsTo("create-domain"));
+        Assert.Equal("other.test", Assert.Single(_harness.Panel.Accounts).Domain);
     }
 
     /// <summary>A package name in another case is sent as the panel spells it.</summary>
@@ -145,17 +161,51 @@ public sealed class CreateAccountTests
         Assert.Equal("someoneelse", Assert.Single(_harness.Panel.Accounts).Username);
     }
 
-    /// <summary>A panel refusal with no known wording is refused with the other reason, and the panel's text is not in the result.</summary>
+    /// <summary>A panel refusal the plugin does not recognise is an unknown outcome: the create throws, so the host retries, and the panel's text is not in the message.</summary>
     [Fact]
-    public async Task CreateAccount_UnrecognisedRefusal_IsRefusedAsOtherWithoutPanelText()
+    public async Task CreateAccount_UnrecognisedRefusal_ThrowsSoTheHostRetries()
     {
         _harness.Panel.RefuseWritesWith = "Disk exploded for exampleuser";
 
-        var result = await _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None);
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(() => _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None));
 
-        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(PanelRefusalReason.Other, result.Reason);
-        Assert.DoesNotContain("exploded", result.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("exploded", thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(_harness.Panel.Accounts);
+    }
+
+    /// <summary>A password with a line break is refused before the panel is asked, because the remote API would split it into arguments.</summary>
+    [Fact]
+    public async Task CreateAccount_PasswordWithALineBreak_IsRefusedWithoutCallingThePanel()
+    {
+        var result = await _harness.Plugin.CreateAccountAsync(_harness.Create(password: "line one\nline two"), CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.PasswordRejected, result.Reason);
+        Assert.Empty(_harness.Panel.Requests);
+    }
+
+    /// <summary>An e-mail address that is clearly not one is left out of the call, and the account is still created.</summary>
+    [Fact]
+    public async Task CreateAccount_ClientWithAJunkEmail_CreatesWithoutIt()
+    {
+        var context = _harness.Create() with { Client = new PanelClientRef("client-3", "not an address\n--pass x", "Example Owner") };
+
+        var result = await _harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var form = Assert.Single(_harness.Panel.Requests, request => request.Program == "create-domain").Form;
+        Assert.DoesNotContain("email", form.Keys);
+        Assert.Equal("Example Owner", form["desc"]);
+    }
+
+    /// <summary>A domain that holds a keyword the plugin looks for, such as password, is not mistaken for a password refusal when the panel echoes it.</summary>
+    [Fact]
+    public async Task CreateAccount_DomainThatContainsAKeywordAndExists_IsRefusedAsDomainInvalid()
+    {
+        _harness.Panel.AddAccount("mypassword.com", "someoneelse");
+
+        var result = await _harness.Plugin.CreateAccountAsync(_harness.Create(domain: "mypassword.com"), CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.DomainInvalid, result.Reason);
     }
 
     /// <summary>A client with no e-mail address and no name creates the account without those details.</summary>

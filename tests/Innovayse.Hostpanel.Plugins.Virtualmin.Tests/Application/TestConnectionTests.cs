@@ -87,6 +87,8 @@ public sealed class TestConnectionTests
     [InlineData(null, "pw", null)]
     [InlineData("admin", null, null)]
     [InlineData("admin", " ", null)]
+    [InlineData("ad:min", "pw", null)]
+    [InlineData("admin", "pw\nx", null)]
     [InlineData("admin", "pw", 0)]
     [InlineData("admin", "pw", 70000)]
     public async Task TestConnection_IncompleteServer_IsNotConfigured(string? username, string? password, int? port)

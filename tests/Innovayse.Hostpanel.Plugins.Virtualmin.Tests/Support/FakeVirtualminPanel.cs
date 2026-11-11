@@ -153,12 +153,12 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     }
 
     /// <summary>Builds the JSON of a call the panel carried out.</summary>
-    /// <param name="data">The list entries to include, or <see langword="null"/> to leave the member out as the panel does.</param>
+    /// <param name="data">The list entries to include, an empty list included as the panel answers it, or <see langword="null"/> for a call that lists nothing.</param>
     /// <returns>The JSON text.</returns>
     private static string Success(IReadOnlyList<object>? data = null)
     {
         var body = new Dictionary<string, object?> { ["status"] = "success" };
-        if (data is { Count: > 0 })
+        if (data is not null)
         {
             body["data"] = data;
         }
@@ -192,7 +192,7 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         return program switch
         {
             "list-domains" => ListDomains(form),
-            "list-plans" => Success(Plans.Select(plan => Entry(plan, new Dictionary<string, string[]> { ["Plan ID"] = ["1"] })).ToList()),
+            "list-plans" => ListPlans(),
             "create-domain" => CreateDomain(form),
             "disable-domain" => SetDisabled(form, disabled: true),
             "enable-domain" => SetDisabled(form, disabled: false),
@@ -202,36 +202,64 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         };
     }
 
-    /// <summary>Answers the listing, filtered by the domain and user fields.</summary>
+    /// <summary>Answers a plan listing the way the panel does: each entry is named by the plan's id and the plan's name is a labelled value.</summary>
+    /// <returns>The JSON answer.</returns>
+    private string ListPlans()
+    {
+        var entries = Plans
+            .Select((plan, index) => Entry((index + 1).ToString(), new Dictionary<string, string[]> { ["name"] = [plan] }))
+            .ToList();
+        return Success(entries);
+    }
+
+    /// <summary>
+    /// Answers the listing as the panel's <c>list-domains</c> does: a domain or user filter that matches nothing is a failure with
+    /// the panel's own sentence (<c>get_domains_by_names_users</c>), while an unfiltered listing of nothing is an empty list.
+    /// </summary>
     /// <param name="form">The form fields of the request.</param>
     /// <returns>The JSON answer.</returns>
     private string ListDomains(IReadOnlyDictionary<string, string> form)
     {
-        var matches = _accounts.Values
-            .Where(account => !form.TryGetValue("domain", out var domain) || account.Domain == domain)
-            .Where(account => !form.TryGetValue("user", out var user) || account.Username == user)
-            .Select(account => Entry(account.Domain, Describe(account)))
-            .ToList();
-        return Success(matches);
+        IEnumerable<FakeAccount> matches = _accounts.Values;
+        if (form.TryGetValue("domain", out var domain))
+        {
+            matches = matches.Where(account => account.Domain == domain);
+            if (!matches.Any())
+            {
+                return Failure("Virtual server " + domain + " does not exist");
+            }
+        }
+
+        if (form.TryGetValue("user", out var user))
+        {
+            matches = matches.Where(account => account.Username == user);
+            if (!matches.Any())
+            {
+                return Failure("No top-level domain owned by " + user + " exists");
+            }
+        }
+
+        return Success(matches.Select(account => Entry(account.Domain, Describe(account))).ToList());
     }
 
-    /// <summary>Describes an account with the labels of a multi-line listing.</summary>
+    /// <summary>Describes an account with the labels of a multi-line listing in the JSON form: the printed label in lower case with underscores.</summary>
     /// <param name="account">The account.</param>
     /// <returns>The labelled values.</returns>
     private static Dictionary<string, string[]> Describe(FakeAccount account)
     {
         var values = new Dictionary<string, string[]>
         {
-            ["ID"] = ["1"],
-            ["Plan name"] = [account.Plan],
-            ["Server block quota"] = [account.QuotaBlocks.ToString()],
-            ["Server quota used"] = [account.QuotaUsedBlocks.ToString()],
-            ["Bandwidth limit"] = [account.BandwidthLimit.ToString()],
-            ["Bandwidth usage"] = [account.BandwidthUsage.ToString()],
+            ["id"] = ["1"],
+            ["plan"] = [account.Plan],
+            ["username"] = [account.Username],
+            ["server_block_quota"] = [account.QuotaBlocks == 0 ? "Unlimited" : account.QuotaBlocks.ToString()],
+            ["server_byte_quota_used"] = [account.QuotaUsedBytes.ToString()],
+            ["bandwidth_byte_limit"] = [account.BandwidthLimit == 0 ? "Unlimited" : account.BandwidthLimit.ToString()],
+            ["bandwidth_byte_usage"] = [account.BandwidthUsage.ToString()],
         };
         if (account.Disabled)
         {
-            values["Disabled"] = ["Yes"];
+            values["disabled"] = ["Manually"];
         }
 
         return values;

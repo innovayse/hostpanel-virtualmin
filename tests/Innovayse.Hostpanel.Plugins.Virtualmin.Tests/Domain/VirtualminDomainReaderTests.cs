@@ -20,17 +20,17 @@ public sealed class VirtualminDomainReaderTests
         return new VirtualminEntry(name, map);
     }
 
-    /// <summary>An active server with figures in the listing's units is read with disk figures scaled from 1 KB blocks to bytes.</summary>
+    /// <summary>An active server is read with the disk limit scaled from 1 KB blocks to bytes and the other figures kept in bytes.</summary>
     [Fact]
-    public void Read_ActiveServer_ScalesBlocksToBytesAndKeepsBandwidthInBytes()
+    public void Read_ActiveServer_ScalesTheBlockQuotaAndKeepsByteFigures()
     {
         var entry = EntryOf(
             "Example.Test",
-            ("Plan name", "Basic"),
-            ("Server block quota", "1048576"),
-            ("Server quota used", "2048"),
-            ("Bandwidth limit", "5000000"),
-            ("Bandwidth usage", "1234"));
+            ("plan", "Basic"),
+            ("server_block_quota", "1048576"),
+            ("server_byte_quota_used", "2097152"),
+            ("bandwidth_byte_limit", "5000000"),
+            ("bandwidth_byte_usage", "1234"));
 
         var domain = VirtualminDomainReader.Read(entry);
 
@@ -49,10 +49,10 @@ public sealed class VirtualminDomainReaderTests
     {
         var entry = EntryOf(
             "example.test",
-            ("Server block quota", "0"),
-            ("Server quota used", "0"),
-            ("Bandwidth limit", "Unlimited"),
-            ("Bandwidth usage", "0"));
+            ("server_block_quota", "Unlimited"),
+            ("server_byte_quota_used", "0"),
+            ("bandwidth_byte_limit", "0"),
+            ("bandwidth_byte_usage", "0"));
 
         var domain = VirtualminDomainReader.Read(entry);
 
@@ -83,24 +83,45 @@ public sealed class VirtualminDomainReaderTests
     [InlineData("many")]
     public void Read_FigureThatIsNotAWholeNumber_IsNull(string text)
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("Bandwidth usage", text)));
+        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("bandwidth_byte_usage", text)));
 
         Assert.Null(domain.BandwidthUsedBytes);
+    }
+
+    /// <summary>A block quota too large to be counted in bytes is no figure, instead of wrapping into a wrong one.</summary>
+    [Fact]
+    public void Read_BlockQuotaThatOverflowsInBytes_IsNull()
+    {
+        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("server_block_quota", long.MaxValue.ToString())));
+
+        Assert.Null(domain.DiskLimitBytes);
+    }
+
+    /// <summary>The largest block quota that still fits in bytes is read exactly.</summary>
+    [Fact]
+    public void Read_LargestBlockQuotaThatFits_IsExact()
+    {
+        var blocks = long.MaxValue / VirtualminDomainReader.QuotaBlockBytes;
+
+        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("server_block_quota", blocks.ToString())));
+
+        Assert.Equal(blocks * VirtualminDomainReader.QuotaBlockBytes, domain.DiskLimitBytes);
     }
 
     /// <summary>A disabled label with any value but a refusal word means the server is disabled.</summary>
     /// <param name="value">The value of the label.</param>
     /// <param name="expected">Whether the server counts as disabled.</param>
     [Theory]
-    [InlineData("Yes", true)]
-    [InlineData("Manually disabled", true)]
+    [InlineData("Manually", true)]
+    [InlineData("Manually (unpaid)", true)]
+    [InlineData("For exceeding bandwidth limit", true)]
     [InlineData("No", false)]
     [InlineData("false", false)]
     [InlineData("0", false)]
     [InlineData("", false)]
     public void Read_DisabledLabel_DecidesTheStatus(string value, bool expected)
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("Disabled", value)));
+        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("disabled", value)));
 
         Assert.Equal(expected, domain.IsDisabled);
     }
@@ -109,7 +130,7 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_LabelsOfAnotherCase_AreFound()
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("PLAN NAME", "Pro"), ("disabled", "Yes")));
+        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("PLAN", "Pro"), ("Disabled", "Manually")));
 
         Assert.Equal("Pro", domain.PlanName);
         Assert.True(domain.IsDisabled);

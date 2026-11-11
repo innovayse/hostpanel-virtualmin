@@ -17,10 +17,16 @@ internal static class VirtualminEndpoints
     /// the scheme follows <c>UseSsl</c> and the host is the server's host name, so a certificate is checked against the name.
     /// </summary>
     /// <param name="server">The server of the call.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the user, the password, the host name or the port is missing or unusable.</returns>
+    /// <returns>The endpoint, or <see langword="null"/> when the user, the password, the host name or the port is missing or unusable: a user name with a colon, a control character anywhere in the credentials, a host name that is not a valid name or address, or a port outside 1 to 65535.</returns>
     public static VirtualminEndpoint? From(PanelServerConnection server)
     {
         if (string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken))
+        {
+            return null;
+        }
+
+        // A colon in the user name would move the split between user and password in the basic authentication header.
+        if (server.Username.Contains(':') || VirtualminDomainRules.HasControlCharacters(server.Username) || VirtualminDomainRules.HasControlCharacters(server.ApiToken))
         {
             return null;
         }

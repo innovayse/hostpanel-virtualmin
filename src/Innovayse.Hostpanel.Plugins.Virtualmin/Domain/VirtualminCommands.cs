@@ -51,7 +51,7 @@ internal static class VirtualminCommands
     /// <param name="password">The owner's initial password.</param>
     /// <param name="plan">The plan name exactly as the panel spells it.</param>
     /// <param name="email">The owner's contact e-mail address, or <see langword="null"/> to send none.</param>
-    /// <param name="description">A description of the server, or <see langword="null"/> to send none.</param>
+    /// <param name="description">A description of the server, or <see langword="null"/> to send none; control characters are replaced.</param>
     /// <returns>The call.</returns>
     public static VirtualminCommand CreateDomain(string domain, string username, string password, string plan, string? email, string? description)
     {
@@ -70,9 +70,10 @@ internal static class VirtualminCommands
             parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Email, email));
         }
 
-        if (!string.IsNullOrWhiteSpace(description))
+        var cleanDescription = Clean(description);
+        if (cleanDescription.Length > 0)
         {
-            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Description, description));
+            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Description, cleanDescription));
         }
 
         return new VirtualminCommand(VirtualminProgram.CreateDomain, parameters);
@@ -80,14 +81,15 @@ internal static class VirtualminCommands
 
     /// <summary>Disables a virtual server.</summary>
     /// <param name="domain">The domain name.</param>
-    /// <param name="reason">The reason to record, or an empty text to record none.</param>
+    /// <param name="reason">The reason to record; control characters are replaced and a blank reason is left out.</param>
     /// <returns>The call.</returns>
     public static VirtualminCommand DisableDomain(string domain, string reason)
     {
         var parameters = new List<VirtualminParameter> { VirtualminParameter.Text(VirtualminParameterNames.Domain, domain) };
-        if (!string.IsNullOrWhiteSpace(reason))
+        var cleanReason = Clean(reason);
+        if (cleanReason.Length > 0)
         {
-            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Why, reason));
+            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Why, cleanReason));
         }
 
         return new VirtualminCommand(VirtualminProgram.DisableDomain, parameters);
@@ -129,5 +131,13 @@ internal static class VirtualminCommands
         return new VirtualminCommand(
             VirtualminProgram.ModifyDomain,
             [VirtualminParameter.Text(VirtualminParameterNames.Domain, domain), VirtualminParameter.Secret(VirtualminParameterNames.Password, password)]);
+    }
+
+    /// <summary>Makes a free text safe to send: control characters, line breaks included, become spaces, because the remote API turns a line break into a separate argument.</summary>
+    /// <param name="text">The text from the host, or <see langword="null"/>.</param>
+    /// <returns>The cleaned, trimmed text; empty when nothing is left.</returns>
+    private static string Clean(string? text)
+    {
+        return text is null ? string.Empty : new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
     }
 }

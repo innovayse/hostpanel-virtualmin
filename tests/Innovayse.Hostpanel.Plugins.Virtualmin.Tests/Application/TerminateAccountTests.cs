@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Application;
@@ -66,17 +67,29 @@ public sealed class TerminateAccountTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
     }
 
-    /// <summary>A delete the panel refuses while the account still exists is refused, not reported as applied.</summary>
+    /// <summary>A delete the panel refuses for a reason the plugin does not recognise, while the account stays, throws so the host retries; it is never reported as applied.</summary>
     [Fact]
-    public async Task Terminate_RefusedWhileTheAccountStays_IsRefused()
+    public async Task Terminate_UnrecognisedRefusalWhileTheAccountStays_Throws()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.RefuseWritesWith = "The server has dependent servers";
 
+        await Assert.ThrowsAsync<VirtualminPanelException>(() => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
+
+        Assert.Single(_harness.Panel.Accounts);
+    }
+
+    /// <summary>A delete the panel refuses with a recognised final reason, while the account stays, is refused with that reason.</summary>
+    [Fact]
+    public async Task Terminate_RecognisedRefusalWhileTheAccountStays_IsRefused()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+        _harness.Panel.RefuseWritesWith = "Cannot delete: limit of the plan";
+
         var result = await _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Equal(PanelRefusalReason.LimitReached, result.Reason);
         Assert.Single(_harness.Panel.Accounts);
     }
 

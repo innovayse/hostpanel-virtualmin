@@ -86,4 +86,22 @@ public sealed class VirtualminCommandsTests
         Assert.DoesNotContain("panel-secret-9", endpoint.ToString(), StringComparison.Ordinal);
         Assert.Contains("***", endpoint.ToString(), StringComparison.Ordinal);
     }
+
+    /// <summary>A line break in the reason or the description would become a separate argument at the panel, so control characters are replaced with spaces.</summary>
+    [Fact]
+    public void FreeTexts_ControlCharacters_AreReplacedBeforeSending()
+    {
+        var disable = VirtualminCommands.DisableDomain("example.test", "late\n--pass x\tnow");
+        var create = VirtualminCommands.CreateDomain("example.test", "exampleuser", "pw-1-secret", "Basic", null, "Name\r\n--domain evil.test");
+
+        Assert.Equal("late --pass x now", Argument(disable, "why")?.Value);
+        Assert.Equal("Name  --domain evil.test", Argument(create, "desc")?.Value);
+    }
+
+    /// <summary>A reason that is only control characters is left out.</summary>
+    [Fact]
+    public void DisableDomain_ReasonOfOnlyControlCharacters_IsLeftOut()
+    {
+        Assert.Null(Argument(VirtualminCommands.DisableDomain("example.test", "\n\t"), "why"));
+    }
 }

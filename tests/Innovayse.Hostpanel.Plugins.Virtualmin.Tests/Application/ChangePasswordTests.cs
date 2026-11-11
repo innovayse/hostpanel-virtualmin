@@ -80,6 +80,16 @@ public sealed class ChangePasswordTests
         Assert.Empty(_harness.Panel.Requests);
     }
 
+    /// <summary>A password with a line break is refused before the panel is asked, because the remote API would split it into arguments.</summary>
+    [Fact]
+    public async Task ChangePassword_PasswordWithALineBreak_IsRefusedWithoutCallingThePanel()
+    {
+        var result = await _harness.Plugin.ChangePasswordAsync(Change("good-pass\n--domain other.test"), CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.PasswordRejected, result.Reason);
+        Assert.Empty(_harness.Panel.Requests);
+    }
+
     /// <summary>Neither the new password nor the panel password appears in a log line, and the context prints the password masked.</summary>
     [Fact]
     public async Task ChangePassword_Secrets_NeverReachTheLogOrThePrintedForm()

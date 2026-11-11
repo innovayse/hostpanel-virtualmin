@@ -21,8 +21,8 @@ internal sealed class FakeAccount
     /// <summary>Gets or sets the disk quota in 1 KB blocks; zero is unlimited.</summary>
     public long QuotaBlocks { get; set; }
 
-    /// <summary>Gets or sets the disk space in use in 1 KB blocks.</summary>
-    public long QuotaUsedBlocks { get; set; }
+    /// <summary>Gets or sets the disk space in use in bytes.</summary>
+    public long QuotaUsedBytes { get; set; }
 
     /// <summary>Gets or sets the traffic quota in bytes; zero is unlimited.</summary>
     public long BandwidthLimit { get; set; }

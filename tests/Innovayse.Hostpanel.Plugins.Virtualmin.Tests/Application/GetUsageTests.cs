@@ -9,13 +9,13 @@ public sealed class GetUsageTests
     /// <summary>The real plugin over the fake panel.</summary>
     private readonly PluginHarness _harness = new();
 
-    /// <summary>Disk figures are converted from 1 KB blocks to bytes, traffic is in bytes, and the read time comes from the clock.</summary>
+    /// <summary>The disk limit is converted from 1 KB blocks to bytes, the other figures are already in bytes, and the read time comes from the clock.</summary>
     [Fact]
     public async Task GetUsage_AccountWithQuotas_ReturnsBytesAndTheReadTime()
     {
         var account = _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         account.QuotaBlocks = 1048576;
-        account.QuotaUsedBlocks = 2048;
+        account.QuotaUsedBytes = 2097152;
         account.BandwidthLimit = 5_000_000;
         account.BandwidthUsage = 1234;
 
@@ -35,7 +35,7 @@ public sealed class GetUsageTests
     public async Task GetUsage_UnlimitedAccount_HasNoLimits()
     {
         var account = _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
-        account.QuotaUsedBlocks = 10;
+        account.QuotaUsedBytes = 10240;
 
         var result = await _harness.Plugin.GetUsageAsync(_harness.Account(), CancellationToken.None);
 

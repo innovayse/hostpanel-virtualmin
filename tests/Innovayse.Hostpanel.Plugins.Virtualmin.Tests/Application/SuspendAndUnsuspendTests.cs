@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Application;
@@ -66,18 +67,30 @@ public sealed class SuspendAndUnsuspendTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
     }
 
-    /// <summary>A refusal that leaves the account active is refused with the panel's text kept out of the result.</summary>
+    /// <summary>A refusal the plugin does not recognise leaves the outcome unknown: the call throws so the host retries, and the account is unchanged.</summary>
     [Fact]
-    public async Task Suspend_RefusedByThePanel_IsRefused()
+    public async Task Suspend_UnrecognisedRefusal_ThrowsSoTheHostRetries()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.RefuseWritesWith = "Not allowed for exampleuser";
 
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(() => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
+
+        Assert.DoesNotContain("Not allowed", thrown.Message, StringComparison.Ordinal);
+        Assert.False(_harness.Panel.Find(PluginHarness.Domain)!.Disabled);
+    }
+
+    /// <summary>A refusal the plugin recognises as final is reported as that reason.</summary>
+    [Fact]
+    public async Task Suspend_RecognisedRefusal_IsRefusedWithItsReason()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+        _harness.Panel.RefuseWritesWith = "You have reached the maximum number of changes";
+
         var result = await _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(PanelRefusalReason.Other, result.Reason);
-        Assert.False(_harness.Panel.Find(PluginHarness.Domain)!.Disabled);
+        Assert.Equal(PanelRefusalReason.LimitReached, result.Reason);
     }
 
     /// <summary>A disabled account is enabled.</summary>
