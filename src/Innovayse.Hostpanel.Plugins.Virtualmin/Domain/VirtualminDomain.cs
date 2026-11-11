@@ -5,9 +5,15 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// <param name="PlanName">The plan the server is on, or <see langword="null"/> when the panel does not say.</param>
 /// <param name="IsDisabled"><see langword="true"/> when the server is disabled (suspended).</param>
 /// <param name="DiskUsedBytes">The disk space in use in bytes, or <see langword="null"/> when not reported.</param>
-/// <param name="DiskLimitBytes">The disk quota in bytes, or <see langword="null"/> when unlimited or not reported.</param>
-/// <param name="BandwidthUsedBytes">The traffic used in the current period in bytes, or <see langword="null"/> when not reported.</param>
-/// <param name="BandwidthLimitBytes">The traffic quota in bytes, or <see langword="null"/> when unlimited or not reported.</param>
+/// <param name="DiskLimitBytes">
+/// The disk quota in bytes, or <see langword="null"/> when unlimited or not reported.
+/// </param>
+/// <param name="BandwidthUsedBytes">
+/// The traffic used in the current period in bytes, or <see langword="null"/> when not reported.
+/// </param>
+/// <param name="BandwidthLimitBytes">
+/// The traffic quota in bytes, or <see langword="null"/> when unlimited or not reported.
+/// </param>
 internal sealed record VirtualminDomain(
     string Name,
     string? PlanName,

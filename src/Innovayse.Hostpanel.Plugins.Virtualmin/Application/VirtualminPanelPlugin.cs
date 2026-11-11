@@ -9,8 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 /// <summary>
 /// The Virtualmin provisioning plugin: the host's account operations carried out through the panel's remote API. One
 /// instance serves every Virtualmin server; the address and credentials of the server arrive in each call. The panel is
-/// reached only through the host's <see cref="IPanelTransport"/>. The server's <c>Username</c> and <c>ApiToken</c> are the
-/// panel user and its password, and its <c>Port</c> is the web interface port (10000 when empty).
+/// reached only through the host's <see cref="IPanelTransport"/>. The server's <c>Username</c> and <c>ApiToken</c> are
+/// the panel user and its password, and its <c>Port</c> is the web interface port (10000 when empty).
 /// </summary>
 public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelPlugin
 {
@@ -26,7 +26,9 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
     /// <summary>The connection test.</summary>
     private readonly VirtualminConnectionTester _tester;
 
-    /// <summary>Initializes a new instance of the <see cref="VirtualminPanelPlugin"/> class; the host calls this one.</summary>
+    /// <summary>
+    /// Initializes a new instance of the <see cref="VirtualminPanelPlugin"/> class; the host calls this one.
+    /// </summary>
     /// <param name="configuration">The plugin's own configuration, handed to the SDK base class.</param>
     /// <param name="loggerFactory">Creates the loggers of the plugin's parts.</param>
     /// <param name="transport">The host's way to reach a panel; every request is sent on a client it creates.</param>
@@ -35,19 +37,30 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="VirtualminPanelPlugin"/> class with a clock the caller controls.</summary>
+    /// <summary>
+    /// Initializes a new instance of the <see cref="VirtualminPanelPlugin"/> class with a clock the caller controls.
+    /// </summary>
     /// <param name="configuration">The plugin's own configuration, handed to the SDK base class.</param>
     /// <param name="loggerFactory">Creates the loggers of the plugin's parts.</param>
     /// <param name="transport">The host's way to reach a panel; every request is sent on a client it creates.</param>
-    /// <param name="timeProvider">The clock that stamps the usage figures.</param>
-    internal VirtualminPanelPlugin(IConfiguration configuration, ILoggerFactory loggerFactory, IPanelTransport transport, TimeProvider timeProvider)
+    /// <param name="timeProvider">The clock that stamps the usage figures and runs the answer deadline.</param>
+    internal VirtualminPanelPlugin(
+        IConfiguration configuration,
+        ILoggerFactory loggerFactory,
+        IPanelTransport transport,
+        TimeProvider timeProvider)
         : base(PluginId, configuration, loggerFactory.CreateLogger<VirtualminPanelPlugin>())
     {
-        var api = new VirtualminApiClient(transport, loggerFactory.CreateLogger<VirtualminApiClient>());
+        var api = new VirtualminApiClient(
+            transport,
+            timeProvider,
+            loggerFactory.CreateLogger<VirtualminApiClient>());
         var directory = new VirtualminDirectory(api);
         _writer = new VirtualminAccountWriter(api, directory);
         _reader = new VirtualminAccountReader(directory, timeProvider);
-        _tester = new VirtualminConnectionTester(directory, loggerFactory.CreateLogger<VirtualminConnectionTester>());
+        _tester = new VirtualminConnectionTester(
+            directory,
+            loggerFactory.CreateLogger<VirtualminConnectionTester>());
     }
 
     /// <inheritdoc/>
@@ -88,9 +101,9 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Always <c>NotSupported</c>. The remote API signs in as the panel's administrator and has no call that starts a session
-    /// for another user, and the plugin does not hold the account owner's password, so a link that signs the client in cannot
-    /// be issued. The client signs in on the control panel address with the account's own password.
+    /// Always <c>NotSupported</c>. The remote API signs in as the panel's administrator and has no call that starts a
+    /// session for another user, and the plugin does not hold the account owner's password, so a link that signs the
+    /// client in cannot be issued. The client signs in on the control panel address with the account's own password.
     /// </remarks>
     public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {

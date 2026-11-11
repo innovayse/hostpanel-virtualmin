@@ -11,15 +11,9 @@ public sealed class TestConnectionTests
     /// <summary>The real plugin over the fake panel.</summary>
     private readonly PluginHarness _harness = new();
 
-    /// <summary>Runs the SDK's check that the test answers instead of throwing, for a server.</summary>
-    /// <param name="server">The server to test.</param>
-    /// <returns>The result.</returns>
-    private Task<PanelConnectionTestResult> TestAsync(PanelServerConnection server)
-    {
-        return ProvisioningContract.AssertTestConnectionAnswersAsync(_harness.Plugin, new PanelTestConnectionContext(server), CancellationToken.None);
-    }
-
-    /// <summary>With the right credentials the test connects and counts the top-level accounts; it changes nothing.</summary>
+    /// <summary>
+    /// With the right credentials the test connects and counts the top-level accounts; it changes nothing.
+    /// </summary>
     [Fact]
     public async Task TestConnection_RightCredentials_ConnectsAndCountsAccounts()
     {
@@ -47,13 +41,48 @@ public sealed class TestConnectionTests
     [Fact]
     public async Task TestConnection_WrongPassword_IsAuthenticationFailed()
     {
-        var result = await TestAsync(PluginHarness.ServerWith(FakeVirtualminPanel.AdminUser, "wrong-password", null));
+        var server = PluginHarness.ServerWith(FakeVirtualminPanel.AdminUser, "wrong-password", null);
+
+        var result = await TestAsync(server);
 
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
         Assert.Null(result.AccountCount);
     }
 
-    /// <summary>A panel that cannot be reached is unreachable, and the failure is logged without the panel's password.</summary>
+    /// <summary>
+    /// Both statuses a panel uses to turn a sign in away, 401 and 403, are an authentication failure and not an
+    /// unreachable panel.
+    /// </summary>
+    /// <param name="status">The HTTP status the panel answers.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task TestConnection_RejectedCredentialStatus_IsAuthenticationFailed(HttpStatusCode status)
+    {
+        _harness.Panel.ForcedStatus = status;
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
+    }
+
+    /// <summary>
+    /// A user the panel will not let run remote commands is an authentication failure too: the panel answered and
+    /// turned the user away.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_RemoteCommandsDenied_IsAuthenticationFailed()
+    {
+        _harness.Panel.DenyRemoteCommands = true;
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
+    }
+
+    /// <summary>
+    /// A panel that cannot be reached is unreachable, and the failure is logged without the panel's password.
+    /// </summary>
     [Fact]
     public async Task TestConnection_PanelOffline_IsUnreachable()
     {
@@ -62,7 +91,9 @@ public sealed class TestConnectionTests
         var result = await TestAsync(_harness.Server);
 
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
-        Assert.DoesNotContain(_harness.Logs.Lines, line => line.Contains(FakeVirtualminPanel.AdminPassword, StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            _harness.Logs.Lines,
+            line => line.Contains(FakeVirtualminPanel.AdminPassword, StringComparison.Ordinal));
     }
 
     /// <summary>An address that answers something other than the remote API is unreachable too.</summary>
@@ -79,7 +110,41 @@ public sealed class TestConnectionTests
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }
 
-    /// <summary>A server with no user, no password or an impossible port is not configured, and the panel is not called.</summary>
+    /// <summary>
+    /// An address that answers 200 with something that is not the remote API's JSON is unreachable, not a failed sign
+    /// in.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_AnswerThatIsNotJson_IsUnreachable()
+    {
+        _harness.Panel.ForcedBody = "<html>a login page</html>";
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>
+    /// A panel that sends its headers and then stops sending the body is unreachable once the body deadline passes,
+    /// and the test returns instead of waiting for ever.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_BodyThatStopsArriving_IsUnreachableWhenTheDeadlinePasses()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        _harness.Panel.ForcedStream = body;
+        var test = TestAsync(_harness.Server);
+        await body.Stalled;
+
+        _harness.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        var result = await test;
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>
+    /// A server with no user, no password or an impossible port is not configured, and the panel is not called.
+    /// </summary>
     /// <param name="username">The panel user.</param>
     /// <param name="password">The password.</param>
     /// <param name="port">The port.</param>
@@ -99,11 +164,22 @@ public sealed class TestConnectionTests
         Assert.Empty(_harness.Panel.Requests);
     }
 
-    /// <summary>The saved port and the SSL switch decide the address: plain HTTP on another port is used as saved.</summary>
+    /// <summary>
+    /// The saved port and the SSL switch decide the address: plain HTTP on another port is used as saved.
+    /// </summary>
     [Fact]
     public async Task TestConnection_SavedPortAndPlainHttp_AreHonoured()
     {
-        var server = new PanelServerConnection(7, "plain", "panel.example.test", null, 8443, false, FakeVirtualminPanel.AdminUser, null, FakeVirtualminPanel.AdminPassword);
+        var server = new PanelServerConnection(
+            7,
+            "plain",
+            "panel.example.test",
+            null,
+            8443,
+            false,
+            FakeVirtualminPanel.AdminUser,
+            null,
+            FakeVirtualminPanel.AdminPassword);
 
         await TestAsync(server);
 
@@ -116,10 +192,30 @@ public sealed class TestConnectionTests
     [Fact]
     public async Task TestConnection_ServerWithAnIpAddress_StillUsesTheHostName()
     {
-        var server = new PanelServerConnection(7, "named", "panel.example.test", "198.51.100.7", null, true, FakeVirtualminPanel.AdminUser, null, FakeVirtualminPanel.AdminPassword);
+        var server = new PanelServerConnection(
+            7,
+            "named",
+            "panel.example.test",
+            "198.51.100.7",
+            null,
+            true,
+            FakeVirtualminPanel.AdminUser,
+            null,
+            FakeVirtualminPanel.AdminPassword);
 
         await TestAsync(server);
 
         Assert.Equal("panel.example.test", Assert.Single(_harness.Panel.Requests).Host);
+    }
+
+    /// <summary>Runs the SDK's check that the test answers instead of throwing, for a server.</summary>
+    /// <param name="server">The server to test.</param>
+    /// <returns>The result.</returns>
+    private Task<PanelConnectionTestResult> TestAsync(PanelServerConnection server)
+    {
+        return ProvisioningContract.AssertTestConnectionAnswersAsync(
+            _harness.Plugin,
+            new PanelTestConnectionContext(server),
+            CancellationToken.None);
     }
 }

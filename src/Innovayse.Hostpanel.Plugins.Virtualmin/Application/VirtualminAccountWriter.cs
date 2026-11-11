@@ -2,15 +2,16 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 
 /// <summary>
-/// The operations that change the panel: create, suspend, unsuspend, terminate, change package and change password. Each one
-/// reads the account first, so a repeat after a lost answer ends in the same state and answers a success, as the contract asks.
-/// A refusal is reported only when the plugin recognises it as final; any other refusal is an unknown outcome and throws, so the
-/// host retries instead of being told something the plugin guessed.
+/// The operations that change the panel: create, suspend, unsuspend, terminate, change package and change password.
+/// Each one reads the account first, so a repeat after a lost answer ends in the same state and answers a success, as
+/// the contract asks. A refusal is reported only when the plugin recognises it as final; any other refusal is an
+/// unknown outcome and throws, so the host retries instead of being told something the plugin guessed.
 /// </summary>
 internal sealed class VirtualminAccountWriter
 {
@@ -30,29 +31,42 @@ internal sealed class VirtualminAccountWriter
     }
 
     /// <summary>
-    /// Creates an account, or recognises the one an earlier attempt created. An account the owner already holds under another
-    /// domain than the requested one is not the host's earlier attempt, so that create is refused as a user name problem.
+    /// Creates an account, or recognises the one an earlier attempt created. An account the owner already holds under
+    /// another domain than the requested one is not the host's earlier attempt, so that create is refused as a user
+    /// name problem.
     /// </summary>
     /// <param name="context">The server, client, package, domain, user name and password.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Created, already existing or refused.</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the create for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the create for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelCreateResult> CreateAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
-        return VirtualminAccess.RunAsync(context.Server, endpoint => CreateOnAsync(endpoint, context, ct), PanelCreateResult.Refused);
+        return VirtualminAccess.RunAsync(
+            context.Server,
+            endpoint => CreateOnAsync(endpoint, context, ct),
+            PanelCreateResult.Refused);
     }
 
     /// <summary>Disables an account.</summary>
     /// <param name="context">The server, the account and the host's reason.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied, not found or refused.</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the call for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the call for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelActionResult> SuspendAsync(PanelSuspendContext context, CancellationToken ct)
     {
         return OnExistingAccountAsync(
             context.Server,
             context.Service,
-            (endpoint, current) => MoveToStateAsync(endpoint, current, VirtualminCommands.DisableDomain(current.Name, context.Reason), found => found.IsDisabled, ct),
+            (endpoint, current) => MoveToStateAsync(
+                endpoint,
+                current,
+                VirtualminCommands.DisableDomain(current.Name, context.Reason),
+                found => found.IsDisabled,
+                ct),
             ct);
     }
 
@@ -60,65 +74,100 @@ internal sealed class VirtualminAccountWriter
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied, not found or refused.</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the call for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the call for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelActionResult> UnsuspendAsync(PanelAccountContext context, CancellationToken ct)
     {
         return OnExistingAccountAsync(
             context.Server,
             context.Service,
-            (endpoint, current) => MoveToStateAsync(endpoint, current, VirtualminCommands.EnableDomain(current.Name), found => !found.IsDisabled, ct),
+            (endpoint, current) => MoveToStateAsync(
+                endpoint,
+                current,
+                VirtualminCommands.EnableDomain(current.Name),
+                found => !found.IsDisabled,
+                ct),
             ct);
     }
 
     /// <summary>
-    /// Moves an account to another plan. The account is read first: one already on the plan is a success even when the panel no
-    /// longer offers that plan, and the plan list is read only for an account that has to move.
+    /// Moves an account to another plan. The account is read first: one already on the plan is a success even when the
+    /// panel no longer offers that plan, and the plan list is read only for an account that has to move.
     /// </summary>
     /// <param name="context">The server, the account and the new package.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied, not found or refused (package unknown).</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the call for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the call for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
     {
-        return OnExistingAccountAsync(context.Server, context.Service, (endpoint, current) => ChangePlanOnAsync(endpoint, current, context.Package.Name, ct), ct);
+        return OnExistingAccountAsync(
+            context.Server,
+            context.Service,
+            (endpoint, current) => ChangePlanOnAsync(endpoint, current, context.Package.Name, ct),
+            ct);
     }
 
     /// <summary>Deletes an account and its data.</summary>
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied (it is gone) or refused.</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the delete for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the delete for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelActionResult> TerminateAsync(PanelTerminateContext context, CancellationToken ct)
     {
-        return OnAccountAsync(context.Server, context.Service, (endpoint, domain) => TerminateOnAsync(endpoint, domain, ct));
+        return OnAccountAsync(
+            context.Server,
+            context.Service,
+            (endpoint, domain) => TerminateOnAsync(endpoint, domain, ct));
     }
 
     /// <summary>Sets the owner's password of an account.</summary>
     /// <param name="context">The server, the account and the new password.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, not found or refused.</returns>
-    /// <exception cref="VirtualminPanelException">The panel refused the call for a reason the plugin does not recognise.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the call for a reason the plugin does not recognise.
+    /// </exception>
     public Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
     {
-        return OnAccountAsync(context.Server, context.Service, (endpoint, domain) => ChangePasswordOnAsync(endpoint, domain, context.NewPassword, ct));
+        return OnAccountAsync(
+            context.Server,
+            context.Service,
+            (endpoint, domain) => ChangePasswordOnAsync(endpoint, domain, context.NewPassword, ct));
     }
 
-    /// <summary>Builds the reason of a refusal, or fails when the plugin does not recognise the panel's text as a final refusal.</summary>
+    /// <summary>
+    /// Builds the reason of a refusal, or fails when the plugin does not recognise the panel's text as a final refusal.
+    /// </summary>
     /// <param name="reply">The panel's failed answer.</param>
     /// <param name="command">The call that was refused.</param>
     /// <returns>The reason to report to the host.</returns>
-    /// <exception cref="VirtualminPanelException">The refusal is not recognised, so the outcome is unknown and the host must retry.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The refusal is not recognised, so the outcome is unknown and the host must retry.
+    /// </exception>
     private static PanelRefusalReason Refusal(VirtualminReply reply, VirtualminCommand command)
     {
         return VirtualminRefusals.Classify(reply.Error, command)
-            ?? throw new VirtualminPanelException(command.Program, null, "the panel refused the call for a reason the plugin does not recognise");
+            ?? throw new VirtualminPanelException(
+                command.Program,
+                VirtualminFailureKind.UnrecognisedRefusal,
+                null,
+                "the panel refused the call for a reason the plugin does not recognise");
     }
 
-    /// <summary>Runs an operation on the account a service names, after the account reference has been checked.</summary>
+    /// <summary>
+    /// Runs an operation on the account a service names, after the account reference has been checked.
+    /// </summary>
     /// <param name="server">The server of the call.</param>
     /// <param name="service">The service whose reference is the account's domain name.</param>
     /// <param name="run">The operation, given the endpoint and the normalised domain name.</param>
-    /// <returns>The operation's result, or a refusal when the reference is not a domain name or the credentials are rejected.</returns>
+    /// <returns>
+    /// The operation's result, or a refusal when the reference is not a domain name or the server cannot be used.
+    /// </returns>
     private static Task<PanelActionResult> OnAccountAsync(
         PanelServerConnection server,
         PanelService service,
@@ -132,12 +181,47 @@ internal sealed class VirtualminAccountWriter
             PanelActionResult.Refused);
     }
 
-    /// <summary>Reads the account a service names and runs an operation on it; an account the panel does not hold is not found.</summary>
+    /// <summary>Answers a create for a user name that already owns an account.</summary>
+    /// <param name="endpoint">The panel the account lives on.</param>
+    /// <param name="existing">The account the user name owns.</param>
+    /// <param name="requestedDomain">The domain the create asked for.</param>
+    /// <returns>
+    /// Already existing when the account is for the requested domain, which is the host's own earlier attempt;
+    /// otherwise refused as a user name problem, because the name belongs to another account.
+    /// </returns>
+    private static PanelCreateResult OwnedAccount(
+        VirtualminEndpoint endpoint,
+        VirtualminDomain existing,
+        string requestedDomain)
+    {
+        return existing.Name == requestedDomain
+            ? PanelCreateResult.AlreadyExists(existing.Name, existing.Name, endpoint.ControlPanelUrl)
+            : PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
+    }
+
+    /// <summary>
+    /// Tells whether an account is on a plan. The names are compared exactly: the plan name the caller holds is either
+    /// the panel's own spelling or has been resolved to it.
+    /// </summary>
+    /// <param name="account">The account as the panel holds it.</param>
+    /// <param name="plan">The plan name.</param>
+    /// <returns><see langword="true"/> when the account's plan has exactly that name.</returns>
+    private static bool IsOnPlan(VirtualminDomain account, string plan)
+    {
+        return string.Equals(account.PlanName, plan, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Reads the account a service names and runs an operation on it; an account the panel does not hold is not found.
+    /// </summary>
     /// <param name="server">The server of the call.</param>
     /// <param name="service">The service whose reference is the account's domain name.</param>
     /// <param name="run">The operation, given the endpoint and the account as the panel holds it.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The operation's result, not found, or a refusal when the reference is not a domain name or the credentials are rejected.</returns>
+    /// <returns>
+    /// The operation's result, not found, or a refusal when the reference is not a domain name or the server cannot be
+    /// used.
+    /// </returns>
     private Task<PanelActionResult> OnExistingAccountAsync(
         PanelServerConnection server,
         PanelService service,
@@ -159,7 +243,10 @@ internal sealed class VirtualminAccountWriter
     /// <param name="context">The create to carry out.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Created, already existing or refused.</returns>
-    private async Task<PanelCreateResult> CreateOnAsync(VirtualminEndpoint endpoint, PanelCreateAccountContext context, CancellationToken ct)
+    private async Task<PanelCreateResult> CreateOnAsync(
+        VirtualminEndpoint endpoint,
+        PanelCreateAccountContext context,
+        CancellationToken ct)
     {
         if (!VirtualminDomainRules.IsUsername(context.Username))
         {
@@ -188,9 +275,15 @@ internal sealed class VirtualminAccountWriter
             return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
-        // The e-mail address is optional contact data: an address that is clearly not one is left out rather than sent to fail.
+        // The e-mail address is optional contact data: an address that is clearly not one is left out.
         var email = VirtualminDomainRules.IsEmail(context.Client.Email) ? context.Client.Email : null;
-        var command = VirtualminCommands.CreateDomain(domain, context.Username, context.Password, plan, email, context.Client.Name);
+        var command = VirtualminCommands.CreateDomain(
+            domain,
+            context.Username,
+            context.Password,
+            plan,
+            email,
+            context.Client.Name);
         var reply = await _api.SendAsync(endpoint, command, ct);
         if (reply.Succeeded)
         {
@@ -204,25 +297,17 @@ internal sealed class VirtualminAccountWriter
             : PanelCreateResult.Refused(Refusal(reply, command));
     }
 
-    /// <summary>Answers a create for a user name that already owns an account.</summary>
-    /// <param name="endpoint">The panel the account lives on.</param>
-    /// <param name="existing">The account the user name owns.</param>
-    /// <param name="requestedDomain">The domain the create asked for.</param>
-    /// <returns>Already existing when the account is for the requested domain, which is the host's own earlier attempt; otherwise refused as a user name problem, because the name belongs to another account.</returns>
-    private static PanelCreateResult OwnedAccount(VirtualminEndpoint endpoint, VirtualminDomain existing, string requestedDomain)
-    {
-        return existing.Name == requestedDomain
-            ? PanelCreateResult.AlreadyExists(existing.Name, existing.Name, endpoint.ControlPanelUrl)
-            : PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
-    }
-
     /// <summary>The package change for an account that exists.</summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="current">The account as the panel holds it.</param>
     /// <param name="package">The package name the host holds.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied, or refused (package unknown).</returns>
-    private async Task<PanelActionResult> ChangePlanOnAsync(VirtualminEndpoint endpoint, VirtualminDomain current, string package, CancellationToken ct)
+    private async Task<PanelActionResult> ChangePlanOnAsync(
+        VirtualminEndpoint endpoint,
+        VirtualminDomain current,
+        string package,
+        CancellationToken ct)
     {
         if (IsOnPlan(current, package))
         {
@@ -235,21 +320,18 @@ internal sealed class VirtualminAccountWriter
             return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
-        return await MoveToStateAsync(endpoint, current, VirtualminCommands.ChangePlan(current.Name, plan), found => IsOnPlan(found, plan), ct);
-    }
-
-    /// <summary>Tells whether an account is on a plan, comparing names without regard to case.</summary>
-    /// <param name="account">The account as the panel holds it.</param>
-    /// <param name="plan">The plan name.</param>
-    /// <returns><see langword="true"/> when the account's plan has that name.</returns>
-    private static bool IsOnPlan(VirtualminDomain account, string plan)
-    {
-        return string.Equals(account.PlanName, plan, StringComparison.OrdinalIgnoreCase);
+        return await MoveToStateAsync(
+            endpoint,
+            current,
+            VirtualminCommands.ChangePlan(current.Name, plan),
+            found => IsOnPlan(found, plan),
+            ct);
     }
 
     /// <summary>
-    /// Brings an account to a wanted state with one call. An account already in the state is a success without a call; when the
-    /// call is refused the account is read again, because a lost answer or a concurrent call may have reached the state anyway.
+    /// Brings an account to a wanted state with one call. An account already in the state is a success without a call;
+    /// when the call is refused the account is read again, because a lost answer or a concurrent call may have reached
+    /// the state anyway.
     /// </summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="current">The account as the panel holds it.</param>
@@ -285,8 +367,13 @@ internal sealed class VirtualminAccountWriter
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="domain">The account's domain name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Succeeded when removed now, already applied when it is gone, refused when it stays for a recognised reason.</returns>
-    private async Task<PanelActionResult> TerminateOnAsync(VirtualminEndpoint endpoint, string domain, CancellationToken ct)
+    /// <returns>
+    /// Succeeded when removed now, already applied when it is gone, refused when it stays for a recognised reason.
+    /// </returns>
+    private async Task<PanelActionResult> TerminateOnAsync(
+        VirtualminEndpoint endpoint,
+        string domain,
+        CancellationToken ct)
     {
         if (await _directory.FindDomainAsync(endpoint, domain, ct) is null)
         {
@@ -306,22 +393,29 @@ internal sealed class VirtualminAccountWriter
             : PanelActionResult.Refused(Refusal(reply, command));
     }
 
-    /// <summary>The password change, after the access check and the reference check.</summary>
+    /// <summary>
+    /// The password change, after the access check and the reference check. The account is looked up before the
+    /// password is judged, so an account the panel does not hold is not found whatever password was sent.
+    /// </summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="domain">The account's domain name.</param>
     /// <param name="newPassword">The password to set.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, not found or refused.</returns>
-    private async Task<PanelActionResult> ChangePasswordOnAsync(VirtualminEndpoint endpoint, string domain, string newPassword, CancellationToken ct)
+    private async Task<PanelActionResult> ChangePasswordOnAsync(
+        VirtualminEndpoint endpoint,
+        string domain,
+        string newPassword,
+        CancellationToken ct)
     {
-        if (!VirtualminDomainRules.IsPassword(newPassword))
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
-        }
-
         if (await _directory.FindDomainAsync(endpoint, domain, ct) is null)
         {
             return PanelActionResult.NotFound();
+        }
+
+        if (!VirtualminDomainRules.IsPassword(newPassword))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
         }
 
         var command = VirtualminCommands.ChangePassword(domain, newPassword);

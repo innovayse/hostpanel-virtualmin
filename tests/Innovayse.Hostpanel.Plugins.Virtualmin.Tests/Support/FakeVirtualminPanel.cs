@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 /// <summary>
-/// The fake panel: the HTTP boundary only. It keeps its accounts in memory, answers the remote API programs the plugin uses
-/// in the JSON shape the panel documents, enforces the panel's own rules (a repeat of a disable is an error, a weak password
-/// is refused) so the plugin cannot rely on a forgiving panel, and records every request.
+/// The fake panel: the HTTP boundary only. It keeps its accounts in memory, answers the remote API programs the plugin
+/// uses in the JSON shape the panel documents, enforces the panel's own rules (a repeat of a disable is an error, a
+/// weak password is refused) so the plugin cannot rely on a forgiving panel, and records every request.
 /// </summary>
 internal sealed class FakeVirtualminPanel : HttpMessageHandler
 {
@@ -21,7 +21,14 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     private const int MinPasswordLength = 6;
 
     /// <summary>The programs that change something, whose answer a test can lose.</summary>
-    private static readonly string[] WritePrograms = ["create-domain", "disable-domain", "enable-domain", "delete-domain", "modify-domain"];
+    private static readonly string[] WritePrograms =
+    [
+        "create-domain",
+        "disable-domain",
+        "enable-domain",
+        "delete-domain",
+        "modify-domain",
+    ];
 
     /// <summary>The accounts by domain name.</summary>
     private readonly Dictionary<string, FakeAccount> _accounts = new();
@@ -32,22 +39,53 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// <summary>Gets every request received, in order.</summary>
     public List<RecordedRequest> Requests { get; } = new();
 
-    /// <summary>Gets or sets a value indicating whether every request is answered with HTTP 401, as if the credentials were wrong.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether every request is answered with HTTP 401, as if the credentials were
+    /// wrong.
+    /// </summary>
     public bool RejectCredentials { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the panel signs the user in but refuses to run remote commands for
+    /// them: HTTP 200 with the status word <c>error</c> and the permission sentence.
+    /// </summary>
+    public bool DenyRemoteCommands { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the panel cannot be reached at all.</summary>
     public bool Offline { get; set; }
 
-    /// <summary>Gets or sets an HTTP status to answer every authorised request with, or <see langword="null"/> to answer normally.</summary>
+    /// <summary>
+    /// Gets or sets an HTTP status to answer every authorised request with, or <see langword="null"/> to answer
+    /// normally.
+    /// </summary>
     public HttpStatusCode? ForcedStatus { get; set; }
 
-    /// <summary>Gets or sets a body to answer every authorised request with, or <see langword="null"/> to answer normally.</summary>
+    /// <summary>
+    /// Gets or sets a body to answer every authorised request with, or <see langword="null"/> to answer normally.
+    /// </summary>
     public string? ForcedBody { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the next change is carried out and its answer then lost, as a dropped connection would.</summary>
+    /// <summary>
+    /// Gets or sets a stream to answer every authorised request with as the body, or <see langword="null"/> to answer
+    /// normally. The stream has no known length unless <see cref="ForcedContentLength"/> declares one.
+    /// </summary>
+    public Stream? ForcedStream { get; set; }
+
+    /// <summary>
+    /// Gets or sets the length the answer declares in its <c>Content-Length</c> header when it is sent as
+    /// <see cref="ForcedStream"/>, or <see langword="null"/> to declare none.
+    /// </summary>
+    public long? ForcedContentLength { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the next change is carried out and its answer then lost, as a dropped
+    /// connection would.
+    /// </summary>
     public bool LoseNextWriteAnswer { get; set; }
 
-    /// <summary>Gets or sets an error text to refuse every change with, or <see langword="null"/> to carry changes out.</summary>
+    /// <summary>
+    /// Gets or sets an error text to refuse every change with, or <see langword="null"/> to carry changes out.
+    /// </summary>
     public string? RefuseWritesWith { get; set; }
 
     /// <summary>Gets the accounts the panel holds.</summary>
@@ -85,7 +123,9 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The canned response.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         var recorded = await RecordAsync(request, cancellationToken);
         Requests.Add(recorded);
@@ -104,6 +144,16 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         if (ForcedStatus is { } forced)
         {
             return Reply(forced, ForcedBody ?? string.Empty);
+        }
+
+        if (DenyRemoteCommands)
+        {
+            return Reply(HttpStatusCode.OK, RemoteCommandsDenied());
+        }
+
+        if (ForcedStream is not null)
+        {
+            return ReplyWithStream(ForcedStream, ForcedContentLength);
         }
 
         if (ForcedBody is not null)
@@ -140,7 +190,15 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         }
 
         var uri = request.RequestUri!;
-        return new RecordedRequest(request.Method, uri.Scheme, uri.Host, uri.Port, uri.AbsolutePath, uri.Query, request.Headers.Authorization?.ToString(), form);
+        return new RecordedRequest(
+            request.Method,
+            uri.Scheme,
+            uri.Host,
+            uri.Port,
+            uri.AbsolutePath,
+            uri.Query,
+            request.Headers.Authorization?.ToString(),
+            form);
     }
 
     /// <summary>Builds an HTTP response with a JSON body.</summary>
@@ -152,8 +210,35 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     }
 
+    /// <summary>Builds an HTTP 200 response whose body is read from a stream the test controls.</summary>
+    /// <param name="body">The stream the body is read from.</param>
+    /// <param name="declaredLength">
+    /// The length to declare in the <c>Content-Length</c> header, or <see langword="null"/> to declare none.
+    /// </param>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage ReplyWithStream(Stream body, long? declaredLength)
+    {
+        var content = new StreamContent(body);
+        content.Headers.ContentLength = declaredLength;
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+    }
+
+    /// <summary>Builds the JSON the remote program prints for a user who may not run remote commands.</summary>
+    /// <returns>The JSON text.</returns>
+    private static string RemoteCommandsDenied()
+    {
+        return JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["status"] = "error",
+            ["error"] = "You are not allowed to run remote commands",
+        });
+    }
+
     /// <summary>Builds the JSON of a call the panel carried out.</summary>
-    /// <param name="data">The list entries to include, an empty list included as the panel answers it, or <see langword="null"/> for a call that lists nothing.</param>
+    /// <param name="data">
+    /// The list entries to include, an empty list included as the panel answers it, or <see langword="null"/> for a
+    /// call that lists nothing.
+    /// </param>
     /// <returns>The JSON text.</returns>
     private static string Success(IReadOnlyList<object>? data = null)
     {
@@ -171,7 +256,12 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// <returns>The JSON text.</returns>
     private static string Failure(string error)
     {
-        return JsonSerializer.Serialize(new Dictionary<string, object?> { ["status"] = "failure", ["error"] = error, ["exit_status"] = 1 });
+        return JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["status"] = "failure",
+            ["error"] = error,
+            ["exit_status"] = 1,
+        });
     }
 
     /// <summary>Builds one entry of a multi-line listing.</summary>
@@ -181,6 +271,32 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     private static object Entry(string name, Dictionary<string, string[]> values)
     {
         return new Dictionary<string, object?> { ["name"] = name, ["values"] = values };
+    }
+
+    /// <summary>
+    /// Describes an account with the labels of a multi-line listing in the JSON form: the printed label in lower case
+    /// with underscores.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <returns>The labelled values.</returns>
+    private static Dictionary<string, string[]> Describe(FakeAccount account)
+    {
+        var values = new Dictionary<string, string[]>
+        {
+            ["id"] = ["1"],
+            ["plan"] = [account.Plan],
+            ["username"] = [account.Username],
+            ["server_block_quota"] = [account.QuotaBlocks == 0 ? "Unlimited" : account.QuotaBlocks.ToString()],
+            ["server_byte_quota_used"] = [account.QuotaUsedBytes.ToString()],
+            ["bandwidth_byte_limit"] = [account.BandwidthLimit == 0 ? "Unlimited" : account.BandwidthLimit.ToString()],
+            ["bandwidth_byte_usage"] = [account.BandwidthUsage.ToString()],
+        };
+        if (account.Disabled)
+        {
+            values["disabled"] = ["Manually"];
+        }
+
+        return values;
     }
 
     /// <summary>Runs one program against the accounts.</summary>
@@ -202,19 +318,27 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         };
     }
 
-    /// <summary>Answers a plan listing the way the panel does: each entry is named by the plan's id and the plan's name is a labelled value.</summary>
+    /// <summary>
+    /// Answers a plan listing the way the panel does: each entry is named by the plan's id and the plan's name is a
+    /// labelled value.
+    /// </summary>
     /// <returns>The JSON answer.</returns>
     private string ListPlans()
     {
-        var entries = Plans
-            .Select((plan, index) => Entry((index + 1).ToString(), new Dictionary<string, string[]> { ["name"] = [plan] }))
-            .ToList();
+        var entries = new List<object>();
+        for (var index = 0; index < Plans.Count; index++)
+        {
+            var values = new Dictionary<string, string[]> { ["name"] = [Plans[index]] };
+            entries.Add(Entry((index + 1).ToString(), values));
+        }
+
         return Success(entries);
     }
 
     /// <summary>
-    /// Answers the listing as the panel's <c>list-domains</c> does: a domain or user filter that matches nothing is a failure with
-    /// the panel's own sentence (<c>get_domains_by_names_users</c>), while an unfiltered listing of nothing is an empty list.
+    /// Answers the listing as the panel's <c>list-domains</c> does: a domain or user filter that matches nothing is a
+    /// failure with the panel's own sentence (<c>get_domains_by_names_users</c>), while an unfiltered listing of
+    /// nothing is an empty list.
     /// </summary>
     /// <param name="form">The form fields of the request.</param>
     /// <returns>The JSON answer.</returns>
@@ -240,29 +364,6 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         }
 
         return Success(matches.Select(account => Entry(account.Domain, Describe(account))).ToList());
-    }
-
-    /// <summary>Describes an account with the labels of a multi-line listing in the JSON form: the printed label in lower case with underscores.</summary>
-    /// <param name="account">The account.</param>
-    /// <returns>The labelled values.</returns>
-    private static Dictionary<string, string[]> Describe(FakeAccount account)
-    {
-        var values = new Dictionary<string, string[]>
-        {
-            ["id"] = ["1"],
-            ["plan"] = [account.Plan],
-            ["username"] = [account.Username],
-            ["server_block_quota"] = [account.QuotaBlocks == 0 ? "Unlimited" : account.QuotaBlocks.ToString()],
-            ["server_byte_quota_used"] = [account.QuotaUsedBytes.ToString()],
-            ["bandwidth_byte_limit"] = [account.BandwidthLimit == 0 ? "Unlimited" : account.BandwidthLimit.ToString()],
-            ["bandwidth_byte_usage"] = [account.BandwidthUsage.ToString()],
-        };
-        if (account.Disabled)
-        {
-            values["disabled"] = ["Manually"];
-        }
-
-        return values;
     }
 
     /// <summary>Creates an account, refusing what the panel refuses.</summary>
@@ -292,7 +393,13 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             return Failure("The password is too short");
         }
 
-        _accounts[domain] = new FakeAccount { Domain = domain, Username = user, Plan = form["plan"], Password = form["pass"] };
+        _accounts[domain] = new FakeAccount
+        {
+            Domain = domain,
+            Username = user,
+            Plan = form["plan"],
+            Password = form["pass"],
+        };
         return Success();
     }
 

@@ -10,14 +10,21 @@ public sealed class ListAccountsTests
     /// <summary>The real plugin over the fake panel.</summary>
     private readonly PluginHarness _harness = new();
 
-    /// <summary>Every account is listed once with its domain as the reference, its status, its plan and the panel's login address.</summary>
+    /// <summary>
+    /// Every account is listed once with its domain as the reference, its status, its plan and the panel's login
+    /// address.
+    /// </summary>
     [Fact]
     public async Task ListAccounts_SeveralAccounts_ListsEachWithItsDetails()
     {
         _harness.Panel.AddAccount("a.test", "usera", "Basic");
         _harness.Panel.AddAccount("b.test", "userb", "Pro").Disabled = true;
 
-        var accounts = await ProvisioningContract.AssertListAccountsIsCompleteAsync(_harness.Plugin, _harness.Server, 5, CancellationToken.None);
+        var accounts = await ProvisioningContract.AssertListAccountsIsCompleteAsync(
+            _harness.Plugin,
+            _harness.Server,
+            5,
+            CancellationToken.None);
 
         Assert.Equal(2, accounts.Count);
         var first = accounts.Single(account => account.ProvisioningRef == "a.test");
@@ -25,7 +32,8 @@ public sealed class ListAccountsTests
         Assert.Equal(PanelAccountStatus.Active, first.Status);
         Assert.Equal("Basic", first.PackageName);
         Assert.Equal("https://panel.example.test:10000/", first.ControlPanelUrl);
-        Assert.Equal(PanelAccountStatus.Suspended, accounts.Single(account => account.ProvisioningRef == "b.test").Status);
+        var second = accounts.Single(account => account.ProvisioningRef == "b.test");
+        Assert.Equal(PanelAccountStatus.Suspended, second.Status);
     }
 
     /// <summary>The panel answers everything at once, so the only page has no next cursor.</summary>
@@ -33,8 +41,9 @@ public sealed class ListAccountsTests
     public async Task ListAccounts_FirstPage_HasNoNextCursor()
     {
         _harness.Panel.AddAccount("a.test", "usera");
+        var context = new PanelListAccountsContext(_harness.Server, null);
 
-        var page = await _harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(_harness.Server, null), CancellationToken.None);
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
         Assert.Null(page.NextCursor);
@@ -47,7 +56,9 @@ public sealed class ListAccountsTests
     {
         _harness.Panel.AddAccount("a.test", "usera");
 
-        var page = await _harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(_harness.Server, "2"), CancellationToken.None);
+        var context = new PanelListAccountsContext(_harness.Server, "2");
+
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
         Assert.Empty(page.Accounts);
@@ -58,7 +69,9 @@ public sealed class ListAccountsTests
     [Fact]
     public async Task ListAccounts_EmptyPanel_ListsNothing()
     {
-        var page = await _harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(_harness.Server, null), CancellationToken.None);
+        var context = new PanelListAccountsContext(_harness.Server, null);
+
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
         Assert.Empty(page.Accounts);

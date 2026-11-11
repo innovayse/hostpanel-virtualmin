@@ -28,16 +28,26 @@ internal sealed class VirtualminAccountReader
     /// <returns>The figures, not found or refused.</returns>
     public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return VirtualminAccess.RunAsync(context.Server, endpoint => GetUsageOnAsync(endpoint, context.Service, ct), PanelUsageResult.Refused);
+        return VirtualminAccess.RunAsync(
+            context.Server,
+            endpoint => GetUsageOnAsync(endpoint, context.Service, ct),
+            PanelUsageResult.Refused);
     }
 
-    /// <summary>Lists the accounts the panel holds. The panel answers them all at once, so there is one page and no cursor.</summary>
-    /// <param name="context">The server and the cursor; a cursor can only be a stale one, because no page ever names a next one.</param>
+    /// <summary>
+    /// Lists the accounts the panel holds. The panel answers them all at once, so there is one page and no cursor.
+    /// </summary>
+    /// <param name="context">
+    /// The server and the cursor; a cursor can only be a stale one, because no page ever names a next one.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The page or a refusal.</returns>
     public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
-        return VirtualminAccess.RunAsync(context.Server, endpoint => ListOnAsync(endpoint, context.Cursor, ct), PanelAccountListResult.Refused);
+        return VirtualminAccess.RunAsync(
+            context.Server,
+            endpoint => ListOnAsync(endpoint, context.Cursor, ct),
+            PanelAccountListResult.Refused);
     }
 
     /// <summary>The usage read, after the access check.</summary>
@@ -45,7 +55,10 @@ internal sealed class VirtualminAccountReader
     /// <param name="service">The service whose reference is the account's domain name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, not found or refused.</returns>
-    private async Task<PanelUsageResult> GetUsageOnAsync(VirtualminEndpoint endpoint, PanelService service, CancellationToken ct)
+    private async Task<PanelUsageResult> GetUsageOnAsync(
+        VirtualminEndpoint endpoint,
+        PanelService service,
+        CancellationToken ct)
     {
         if (!VirtualminDomainRules.TryNormalizeDomain(service.ProvisioningRef, out var domain))
         {
@@ -71,7 +84,10 @@ internal sealed class VirtualminAccountReader
     /// <param name="cursor">The cursor of the request; any value means every account was already returned.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The only page, or an empty last page for a cursor.</returns>
-    private async Task<PanelAccountListResult> ListOnAsync(VirtualminEndpoint endpoint, string? cursor, CancellationToken ct)
+    private async Task<PanelAccountListResult> ListOnAsync(
+        VirtualminEndpoint endpoint,
+        string? cursor,
+        CancellationToken ct)
     {
         if (cursor is not null)
         {

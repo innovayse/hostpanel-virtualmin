@@ -4,25 +4,30 @@ using Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Architecture;
 
 /// <summary>
-/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own ports,
-/// and only Infrastructure knows the outside world. The one exception is the entry point, which composes the layers.
-/// The check reads the signatures and local variables of every member through reflection, private ones included.
+/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own
+/// ports, and only Infrastructure knows the outside world. The one exception is the entry point, which composes the
+/// layers. The check reads the signatures and local variables of every member through reflection, private ones
+/// included.
 /// </summary>
-public class LayerDependencyTests
+public sealed class LayerDependencyTests
 {
     /// <summary>The root namespace of the plugin.</summary>
     private const string Root = "Innovayse.Hostpanel.Plugins.Virtualmin";
 
     /// <summary>The members the reflection walk looks at: everything declared on the type itself.</summary>
     private const BindingFlags AllMembers =
-        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.Instance
+        | BindingFlags.Static
+        | BindingFlags.DeclaredOnly;
 
     /// <summary>The plugin assembly.</summary>
     private static readonly Assembly PluginAssembly = typeof(VirtualminPanelPlugin).Assembly;
 
     /// <summary>Domain rules and value types never reach the other layers.</summary>
     [Fact]
-    public void Domain_DoesNotReferenceApplicationOrInfrastructure()
+    public void Domain_AllTypes_DoNotReferenceApplicationOrInfrastructure()
     {
         var offences = Offences(TypesIn("Domain"), Root + ".Application", Root + ".Infrastructure");
 
@@ -31,7 +36,7 @@ public class LayerDependencyTests
 
     /// <summary>Domain stays free of HTTP, configuration and logging.</summary>
     [Fact]
-    public void Domain_DoesNotReferenceHttpConfigurationOrLogging()
+    public void Domain_AllTypes_DoNotReferenceHttpConfigurationOrLogging()
     {
         var offences = Offences(
             TypesIn("Domain"),
@@ -42,7 +47,9 @@ public class LayerDependencyTests
         Assert.Empty(offences);
     }
 
-    /// <summary>Application talks to the outside only through its ports; the entry point alone composes Infrastructure.</summary>
+    /// <summary>
+    /// Application talks to the outside only through its ports; the entry point alone composes Infrastructure.
+    /// </summary>
     [Fact]
     public void Application_DoesNotReferenceInfrastructure_ExceptTheEntryPoint()
     {
@@ -55,7 +62,7 @@ public class LayerDependencyTests
 
     /// <summary>Infrastructure implements the ports of Application and never reaches back to the entry point.</summary>
     [Fact]
-    public void Infrastructure_DoesNotReferenceTheEntryPoint()
+    public void Infrastructure_AllTypes_DoNotReferenceTheEntryPoint()
     {
         var offences = Offences(TypesIn("Infrastructure"), typeof(VirtualminPanelPlugin).FullName!);
 
@@ -68,14 +75,16 @@ public class LayerDependencyTests
     [InlineData("Domain")]
     [InlineData("Application")]
     [InlineData("Infrastructure")]
-    public void EveryLayer_HoldsTypes(string layer)
+    public void EveryLayer_Folder_HoldsTypes(string layer)
     {
         Assert.NotEmpty(TypesIn(layer));
     }
 
-    /// <summary>No type of the plugin sits outside the three layer folders (types the compiler embeds are not the plugin's).</summary>
+    /// <summary>
+    /// No type of the plugin sits outside the three layer folders (types the compiler embeds are not the plugin's).
+    /// </summary>
     [Fact]
-    public void EveryType_LivesInALayer()
+    public void EveryType_PluginAssembly_LivesInALayer()
     {
         var stray = PluginAssembly.GetTypes()
             .Where(t => IsUnder(t.Namespace, Root))
@@ -147,7 +156,10 @@ public class LayerDependencyTests
         return offences.Distinct().ToList();
     }
 
-    /// <summary>Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures and locals.</summary>
+    /// <summary>
+    /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures
+    /// and locals.
+    /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The mentioned types, generic arguments and element types unwrapped.</returns>
     private static IEnumerable<Type> ReferencedTypes(Type type)

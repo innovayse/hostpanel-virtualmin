@@ -9,7 +9,10 @@ public sealed class GetUsageTests
     /// <summary>The real plugin over the fake panel.</summary>
     private readonly PluginHarness _harness = new();
 
-    /// <summary>The disk limit is converted from 1 KB blocks to bytes, the other figures are already in bytes, and the read time comes from the clock.</summary>
+    /// <summary>
+    /// The disk limit is converted from 1 KB blocks to bytes, the other figures are already in bytes, and the read time
+    /// comes from the clock.
+    /// </summary>
     [Fact]
     public async Task GetUsage_AccountWithQuotas_ReturnsBytesAndTheReadTime()
     {
@@ -57,7 +60,7 @@ public sealed class GetUsageTests
 
     /// <summary>Reading usage changes nothing on the panel: it only lists.</summary>
     [Fact]
-    public async Task GetUsage_OnlyReads()
+    public async Task GetUsage_ExistingAccount_OnlyListsTheDomain()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
 

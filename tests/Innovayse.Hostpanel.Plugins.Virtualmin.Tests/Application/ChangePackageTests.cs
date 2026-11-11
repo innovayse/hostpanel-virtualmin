@@ -30,7 +30,8 @@ public sealed class ChangePackageTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("Pro", _harness.Panel.Find(PluginHarness.Domain)!.Plan);
-        Assert.Equal("Pro", Assert.Single(_harness.Panel.Requests, request => request.Program == "modify-domain").Form["apply-plan"]);
+        var modify = Assert.Single(_harness.Panel.Requests, request => request.Program == "modify-domain");
+        Assert.Equal("Pro", modify.Form["apply-plan"]);
     }
 
     /// <summary>Repeating a package change is a success every time and the panel is changed once.</summary>
@@ -39,13 +40,19 @@ public sealed class ChangePackageTests
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username, "Basic");
 
-        var first = await ProvisioningContract.AssertChangePackageIsIdempotentAsync(_harness.Plugin, Change("Pro"), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
+            _harness.Plugin,
+            Change("Pro"),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, _harness.Panel.CallsTo("modify-domain"));
     }
 
-    /// <summary>An account already on the package, with the package named in another case, is already applied without a change.</summary>
+    /// <summary>
+    /// An account already on the package, with the package named in another case, is already applied without a change.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_AlreadyOnThePackage_IsAlreadyApplied()
     {
@@ -79,7 +86,42 @@ public sealed class ChangePackageTests
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>An account already on a plan the panel no longer lists is a success: the plan list is not even read.</summary>
+    /// <summary>
+    /// Two plans that differ only in case are told apart: a package that equals one exactly moves the account to that
+    /// plan, even though the other plan would also fit when case is ignored.
+    /// </summary>
+    [Fact]
+    public async Task ChangePackage_PlansDifferingOnlyInCase_MovesToTheExactSpelling()
+    {
+        _harness.Panel.Plans.Add("pro");
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username, "Pro");
+
+        var result = await _harness.Plugin.ChangePackageAsync(Change("pro"), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal("pro", _harness.Panel.Find(PluginHarness.Domain)!.Plan);
+    }
+
+    /// <summary>
+    /// A package that fits several plans only when case is ignored is not guessed at: it is refused as unknown and the
+    /// account keeps its plan.
+    /// </summary>
+    [Fact]
+    public async Task ChangePackage_PackageFittingSeveralPlansIgnoringCase_IsRefusedAsPackageUnknown()
+    {
+        _harness.Panel.Plans.Add("pro");
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username, "Basic");
+
+        var result = await _harness.Plugin.ChangePackageAsync(Change("PRO"), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
+        Assert.Equal("Basic", _harness.Panel.Find(PluginHarness.Domain)!.Plan);
+    }
+
+    /// <summary>
+    /// An account already on a plan the panel no longer lists is a success: the plan list is not even read.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_AlreadyOnAPlanThePanelNoLongerLists_IsAlreadyAppliedWithoutReadingPlans()
     {
@@ -104,7 +146,7 @@ public sealed class ChangePackageTests
 
     /// <summary>The SDK's unknown-account check passes for every operation that takes an account.</summary>
     [Fact]
-    public async Task UnknownAccount_SatisfiesTheSdkContract()
+    public async Task Operations_UnknownAccount_SatisfyTheSdkContract()
     {
         await ProvisioningContract.AssertUnknownAccountIsNotFoundAsync(
             _harness.Plugin,

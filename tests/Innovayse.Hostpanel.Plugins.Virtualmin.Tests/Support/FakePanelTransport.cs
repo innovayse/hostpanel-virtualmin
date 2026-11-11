@@ -2,7 +2,9 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
-/// <summary>The host's transport as a test sees it: a client with no base address that sends to the fake panel.</summary>
+/// <summary>
+/// The host's transport as a test sees it: a client with no base address that sends to the fake panel.
+/// </summary>
 internal sealed class FakePanelTransport : IPanelTransport
 {
     /// <summary>The fake panel every client sends to.</summary>
@@ -15,10 +17,17 @@ internal sealed class FakePanelTransport : IPanelTransport
         _handler = handler;
     }
 
+    /// <summary>
+    /// Gets every client the transport created, in order, so a test can tell whether one was disposed.
+    /// </summary>
+    public List<HttpClient> Clients { get; } = new();
+
     /// <inheritdoc/>
     public HttpClient CreateClient()
     {
         // The handler is the test's, shared by every client, so a client must not dispose it.
-        return new HttpClient(_handler, disposeHandler: false);
+        var client = new HttpClient(_handler, disposeHandler: false);
+        Clients.Add(client);
+        return client;
     }
 }

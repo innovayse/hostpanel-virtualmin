@@ -7,7 +7,9 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 /// <param name="Port">The port the request was addressed to.</param>
 /// <param name="Path">The absolute path of the request, without the query.</param>
 /// <param name="Query">The query part of the address; empty when there is none.</param>
-/// <param name="Authorization">The whole <c>Authorization</c> header, or <see langword="null"/> when there was none.</param>
+/// <param name="Authorization">
+/// The whole <c>Authorization</c> header, or <see langword="null"/> when there was none.
+/// </param>
 /// <param name="Form">The form fields of the body, names and values decoded.</param>
 internal sealed record RecordedRequest(
     HttpMethod Method,

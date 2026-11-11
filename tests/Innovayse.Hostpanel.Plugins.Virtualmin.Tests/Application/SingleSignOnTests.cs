@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Application;
 
-/// <summary>Single sign on: the panel's remote API cannot start a session for another user, so the plugin says so and does not pretend.</summary>
+/// <summary>
+/// Single sign on: the panel's remote API cannot start a session for another user, so the plugin says so and does not
+/// pretend.
+/// </summary>
 public sealed class SingleSignOnTests
 {
     /// <summary>The real plugin over the fake panel.</summary>
@@ -17,7 +20,9 @@ public sealed class SingleSignOnTests
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         var account = _harness.Account();
 
-        var result = await _harness.Plugin.CreateSsoLinkAsync(new PanelSsoContext(account.Server, account.Service, "203.0.113.5"), CancellationToken.None);
+        var context = new PanelSsoContext(account.Server, account.Service, "203.0.113.5");
+
+        var result = await _harness.Plugin.CreateSsoLinkAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
         Assert.Null(result.Url);
@@ -25,13 +30,17 @@ public sealed class SingleSignOnTests
         Assert.Empty(_harness.Panel.Requests);
     }
 
-    /// <summary>For an unknown account the answer is also not supported, which the SDK allows beside not found.</summary>
+    /// <summary>
+    /// For an unknown account the answer is also not supported, which the SDK allows beside not found.
+    /// </summary>
     [Fact]
     public async Task CreateSsoLink_UnknownAccount_IsNotSupported()
     {
         var account = _harness.Account("none.test");
 
-        var result = await _harness.Plugin.CreateSsoLinkAsync(new PanelSsoContext(account.Server, account.Service, null), CancellationToken.None);
+        var context = new PanelSsoContext(account.Server, account.Service, null);
+
+        var result = await _harness.Plugin.CreateSsoLinkAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
     }

@@ -1,11 +1,14 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Application;
 
-/// <summary>Suspending and unsuspending an account: the panel's disable and enable, made idempotent by the plugin.</summary>
+/// <summary>
+/// Suspending and unsuspending an account: the panel's disable and enable, made idempotent by the plugin.
+/// </summary>
 public sealed class SuspendAndUnsuspendTests
 {
     /// <summary>The real plugin over the fake panel.</summary>
@@ -29,16 +32,24 @@ public sealed class SuspendAndUnsuspendTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.True(_harness.Panel.Find(PluginHarness.Domain)!.Disabled);
-        Assert.Equal("unpaid invoice", Assert.Single(_harness.Panel.Requests, request => request.Program == "disable-domain").Form["why"]);
+        var disable = Assert.Single(_harness.Panel.Requests, request => request.Program == "disable-domain");
+        Assert.Equal("unpaid invoice", disable.Form["why"]);
     }
 
-    /// <summary>Repeating a suspend is a success every time although the panel refuses a second disable, and the panel is asked once.</summary>
+    /// <summary>
+    /// Repeating a suspend is a success every time although the panel refuses a second disable, and the panel is asked
+    /// once.
+    /// </summary>
     [Fact]
     public async Task Suspend_Repeated_SatisfiesTheSdkContract()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
 
-        var first = await ProvisioningContract.AssertSuspendIsIdempotentAsync(_harness.Plugin, Suspend(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertSuspendIsIdempotentAsync(
+            _harness.Plugin,
+            Suspend(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, _harness.Panel.CallsTo("disable-domain"));
@@ -54,28 +65,36 @@ public sealed class SuspendAndUnsuspendTests
         Assert.Equal(0, _harness.Panel.CallsTo("disable-domain"));
     }
 
-    /// <summary>When the answer of a disable is lost, the retry sees the account already disabled and answers already applied.</summary>
+    /// <summary>
+    /// When the answer of a disable is lost, the retry sees the account already disabled and answers already applied.
+    /// </summary>
     [Fact]
     public async Task Suspend_AnswerLost_RetryAnswersAlreadyApplied()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.LoseNextWriteAnswer = true;
-        await Assert.ThrowsAsync<HttpRequestException>(() => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
 
         var retry = await _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
     }
 
-    /// <summary>A refusal the plugin does not recognise leaves the outcome unknown: the call throws so the host retries, and the account is unchanged.</summary>
+    /// <summary>
+    /// A refusal the plugin does not recognise leaves the outcome unknown: the call throws so the host retries, and the
+    /// account is unchanged.
+    /// </summary>
     [Fact]
     public async Task Suspend_UnrecognisedRefusal_ThrowsSoTheHostRetries()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.RefuseWritesWith = "Not allowed for exampleuser";
 
-        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(() => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
 
+        Assert.Equal(VirtualminFailureKind.UnrecognisedRefusal, thrown.Kind);
         Assert.DoesNotContain("Not allowed", thrown.Message, StringComparison.Ordinal);
         Assert.False(_harness.Panel.Find(PluginHarness.Domain)!.Disabled);
     }
@@ -105,13 +124,19 @@ public sealed class SuspendAndUnsuspendTests
         Assert.False(_harness.Panel.Find(PluginHarness.Domain)!.Disabled);
     }
 
-    /// <summary>Repeating an unsuspend is a success every time although the panel refuses enabling an enabled server.</summary>
+    /// <summary>
+    /// Repeating an unsuspend is a success every time although the panel refuses enabling an enabled server.
+    /// </summary>
     [Fact]
     public async Task Unsuspend_Repeated_SatisfiesTheSdkContract()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username).Disabled = true;
 
-        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(_harness.Plugin, _harness.Account(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(
+            _harness.Plugin,
+            _harness.Account(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, _harness.Panel.CallsTo("enable-domain"));

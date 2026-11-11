@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 
-/// <summary>Builds the endpoint of a call from the server the host names, the one place the host's connection record is read.</summary>
+/// <summary>
+/// Builds the endpoint of a call from the server the host names, the one place the host's connection record is read.
+/// </summary>
 internal static class VirtualminEndpoints
 {
     /// <summary>The port the panel's web interface answers on when the server has none saved.</summary>
@@ -13,11 +15,16 @@ internal static class VirtualminEndpoints
     private const int MaxPort = 65535;
 
     /// <summary>
-    /// Builds the endpoint. The panel user is the server's <c>Username</c> and its password is the server's <c>ApiToken</c>;
-    /// the scheme follows <c>UseSsl</c> and the host is the server's host name, so a certificate is checked against the name.
+    /// Builds the endpoint. The panel user is the server's <c>Username</c> and its password is the server's
+    /// <c>ApiToken</c>; the scheme follows <c>UseSsl</c> and the host is the server's host name, so a certificate is
+    /// checked against the name. An IPv6 address is bracketed by the address builder.
     /// </summary>
     /// <param name="server">The server of the call.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the user, the password, the host name or the port is missing or unusable: a user name with a colon, a control character anywhere in the credentials, a host name that is not a valid name or address, or a port outside 1 to 65535.</returns>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when the user, the password, the host name or the port is missing or
+    /// unusable: a user name with a colon, a control character anywhere in the credentials, a host name that is not a
+    /// valid name or address, or a port outside 1 to 65535.
+    /// </returns>
     public static VirtualminEndpoint? From(PanelServerConnection server)
     {
         if (string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken))
@@ -26,7 +33,9 @@ internal static class VirtualminEndpoints
         }
 
         // A colon in the user name would move the split between user and password in the basic authentication header.
-        if (server.Username.Contains(':') || VirtualminDomainRules.HasControlCharacters(server.Username) || VirtualminDomainRules.HasControlCharacters(server.ApiToken))
+        if (server.Username.Contains(':')
+            || VirtualminDomainRules.HasControlCharacters(server.Username)
+            || VirtualminDomainRules.HasControlCharacters(server.ApiToken))
         {
             return null;
         }
@@ -37,7 +46,8 @@ internal static class VirtualminEndpoints
             return null;
         }
 
-        var address = new UriBuilder(server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp, server.Hostname, port).Uri;
+        var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+        var address = new UriBuilder(scheme, server.Hostname, port).Uri;
         return new VirtualminEndpoint(address, server.Username, server.ApiToken);
     }
 }

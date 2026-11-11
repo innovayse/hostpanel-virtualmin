@@ -38,7 +38,11 @@ public sealed class TerminateAccountTests
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
 
-        var first = await ProvisioningContract.AssertTerminateIsIdempotentAsync(_harness.Plugin, Terminate(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertTerminateIsIdempotentAsync(
+            _harness.Plugin,
+            Terminate(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, _harness.Panel.CallsTo("delete-domain"));
@@ -54,32 +58,41 @@ public sealed class TerminateAccountTests
         Assert.Equal(0, _harness.Panel.CallsTo("delete-domain"));
     }
 
-    /// <summary>When the answer of a delete is lost, the retry finds the account gone and answers already applied.</summary>
+    /// <summary>
+    /// When the answer of a delete is lost, the retry finds the account gone and answers already applied.
+    /// </summary>
     [Fact]
     public async Task Terminate_AnswerLost_RetryAnswersAlreadyApplied()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.LoseNextWriteAnswer = true;
-        await Assert.ThrowsAsync<HttpRequestException>(() => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
 
         var retry = await _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
     }
 
-    /// <summary>A delete the panel refuses for a reason the plugin does not recognise, while the account stays, throws so the host retries; it is never reported as applied.</summary>
+    /// <summary>
+    /// A delete the panel refuses for a reason the plugin does not recognise, while the account stays, throws so the
+    /// host retries; it is never reported as applied.
+    /// </summary>
     [Fact]
     public async Task Terminate_UnrecognisedRefusalWhileTheAccountStays_Throws()
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.RefuseWritesWith = "The server has dependent servers";
 
-        await Assert.ThrowsAsync<VirtualminPanelException>(() => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
+        await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
 
         Assert.Single(_harness.Panel.Accounts);
     }
 
-    /// <summary>A delete the panel refuses with a recognised final reason, while the account stays, is refused with that reason.</summary>
+    /// <summary>
+    /// A delete the panel refuses with a recognised final reason, while the account stays, is refused with that reason.
+    /// </summary>
     [Fact]
     public async Task Terminate_RecognisedRefusalWhileTheAccountStays_IsRefused()
     {

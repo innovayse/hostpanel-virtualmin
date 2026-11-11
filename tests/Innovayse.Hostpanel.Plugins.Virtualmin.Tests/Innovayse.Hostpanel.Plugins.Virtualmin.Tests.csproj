@@ -16,6 +16,7 @@
          their own copy. -->
     <PackageReference Include="Hostpanel.Sdk" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
 
   <ItemGroup>

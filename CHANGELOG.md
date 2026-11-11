@@ -6,6 +6,15 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- HTTP 401 and 403 now mean wrong credentials: the connection test answers authentication failed and an operation fails
+  instead of being refused. An access-denied refusal is answered only when the panel says the user may not run remote commands.
+  A server record the plugin cannot use is refused for another reason.
+- The answer body is read under a deadline and a declared length over the limit is refused before reading.
+- A plan name matches exactly first, then ignoring case only when one plan fits. A malformed listing entry fails the call.
+- A password change looks the account up before it judges the password.
+
 ## [1.0.0]
 
 ### Added

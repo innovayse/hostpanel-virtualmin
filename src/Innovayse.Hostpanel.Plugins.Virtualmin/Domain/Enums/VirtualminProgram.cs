@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
 
-/// <summary>The remote API programs this plugin calls. The wire name of each one is written once, in the Infrastructure layer.</summary>
+/// <summary>
+/// The remote API programs this plugin calls. The wire name of each one is written once, in the Infrastructure layer.
+/// </summary>
 internal enum VirtualminProgram
 {
     /// <summary>Creates a virtual server together with its owner account.</summary>

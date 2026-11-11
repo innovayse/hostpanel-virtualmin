@@ -6,36 +6,51 @@ using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Infrastructure;
 
-/// <summary>The API client against the fake panel: the shape of a request, the reading of an answer, and what a failure reveals.</summary>
+/// <summary>
+/// The API client against the fake panel: the shape of a request, the reading of an answer, and what a failure reveals.
+/// </summary>
 public sealed class VirtualminApiClientTests
 {
     /// <summary>The fake panel.</summary>
     private readonly FakeVirtualminPanel _panel = new();
 
+    /// <summary>The transport the client creates its HTTP clients through.</summary>
+    private readonly FakePanelTransport _transport;
+
+    /// <summary>The clock the client's body deadline runs on; a test moves it to make the deadline pass.</summary>
+    private readonly FakeTimeProvider _clock = new();
+
     /// <summary>Collects the log lines the client writes.</summary>
     private readonly RecordingLoggerFactory _logs = new();
 
     /// <summary>The endpoint of the fake panel with the right credentials.</summary>
-    private readonly VirtualminEndpoint _endpoint = new(new Uri("https://panel.example.test:10000/"), FakeVirtualminPanel.AdminUser, FakeVirtualminPanel.AdminPassword);
+    private readonly VirtualminEndpoint _endpoint = new(
+        new Uri("https://panel.example.test:10000/"),
+        FakeVirtualminPanel.AdminUser,
+        FakeVirtualminPanel.AdminPassword);
 
-    /// <summary>Builds the client under test over the fake panel.</summary>
-    /// <returns>The client.</returns>
-    private VirtualminApiClient Client()
+    /// <summary>Initializes the test: the transport over the fake panel.</summary>
+    public VirtualminApiClientTests()
     {
-        return new VirtualminApiClient(new FakePanelTransport(_panel), _logs.CreateLogger<VirtualminApiClient>());
+        _transport = new FakePanelTransport(_panel);
     }
 
-    /// <summary>A call is one form POST to the remote program path, with basic authentication, JSON switched on and nothing in the address.</summary>
+    /// <summary>
+    /// A call is one form POST to the remote program path, with basic authentication, JSON switched on and nothing in
+    /// the address.
+    /// </summary>
     [Fact]
     public async Task SendAsync_AnyCall_PostsAFormWithBasicAuthenticationAndNoQuery()
     {
         await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
 
         var request = Assert.Single(_panel.Requests);
-        var expectedCredentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(FakeVirtualminPanel.AdminUser + ":" + FakeVirtualminPanel.AdminPassword));
+        var credentials = FakeVirtualminPanel.AdminUser + ":" + FakeVirtualminPanel.AdminPassword;
+        var expectedCredentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials));
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https", request.Scheme);
         Assert.Equal("panel.example.test", request.Host);
@@ -49,13 +64,25 @@ public sealed class VirtualminApiClientTests
         Assert.Equal(string.Empty, request.Form["toplevel"]);
     }
 
+    /// <summary>The HTTP client the transport hands out is disposed once the call is over.</summary>
+    [Fact]
+    public async Task SendAsync_AnyCall_DisposesTheClientItUsed()
+    {
+        await Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None);
+
+        var client = Assert.Single(_transport.Clients);
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            async () => await client.GetAsync("https://panel.example.test/", CancellationToken.None));
+    }
+
     /// <summary>A value with characters that mean something in a form reaches the panel exactly as written.</summary>
     [Fact]
     public async Task SendAsync_ValueWithFormCharacters_ArrivesUnchanged()
     {
         _panel.AddAccount("example.test", "exampleuser");
+        var command = VirtualminCommands.DisableDomain("example.test", "late & unpaid = 100% +more");
 
-        await Client().SendAsync(_endpoint, VirtualminCommands.DisableDomain("example.test", "late & unpaid = 100% +more"), CancellationToken.None);
+        await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.Equal("late & unpaid = 100% +more", _panel.Requests.Single().Form["why"]);
     }
@@ -66,7 +93,9 @@ public sealed class VirtualminApiClientTests
     {
         _panel.AddAccount("example.test", "exampleuser", "Pro");
 
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.FindDomain("example.test"), CancellationToken.None);
+        var command = VirtualminCommands.FindDomain("example.test");
+
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.True(reply.Succeeded);
         var entry = Assert.Single(reply.Entries);
@@ -78,7 +107,9 @@ public sealed class VirtualminApiClientTests
     [Fact]
     public async Task SendAsync_ListOfNothing_ReturnsNoEntries()
     {
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
+        var command = VirtualminCommands.ListTopLevelDomains();
+
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.True(reply.Succeeded);
         Assert.Empty(reply.Entries);
@@ -90,17 +121,24 @@ public sealed class VirtualminApiClientTests
     {
         _panel.ForcedBody = """{"status":"success"}""";
 
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
+        var command = VirtualminCommands.ListTopLevelDomains();
+
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.True(reply.Succeeded);
         Assert.Empty(reply.Entries);
     }
 
-    /// <summary>A domain filter that matches nothing fails with the panel's own sentence, as the panel's source does, and is a failed reply, not an exception.</summary>
+    /// <summary>
+    /// A domain filter that matches nothing fails with the panel's own sentence, as the panel's source does, and is a
+    /// failed reply, not an exception.
+    /// </summary>
     [Fact]
     public async Task SendAsync_DomainFilterWithoutMatch_ReturnsTheMissingDomainFailure()
     {
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.FindDomain("none.test"), CancellationToken.None);
+        var command = VirtualminCommands.FindDomain("none.test");
+
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.False(reply.Succeeded);
         Assert.True(VirtualminNoMatch.IsNoDomain(reply.Error, "none.test"));
@@ -110,29 +148,52 @@ public sealed class VirtualminApiClientTests
     [Fact]
     public async Task SendAsync_RefusedCall_ReturnsAFailedReply()
     {
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.EnableDomain("none.test"), CancellationToken.None);
+        var command = VirtualminCommands.EnableDomain("none.test");
+
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.False(reply.Succeeded);
         Assert.Contains("does not exist", reply.Error, StringComparison.Ordinal);
         Assert.Empty(reply.Entries);
     }
 
-    /// <summary>A rejected credential, whichever of the two statuses the panel uses, is an access-denied exception.</summary>
+    /// <summary>
+    /// A rejected credential, whichever of the two statuses the panel uses, is a panel exception of the credentials
+    /// kind that names the status.
+    /// </summary>
     /// <param name="status">The HTTP status the panel answers.</param>
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
-    public async Task SendAsync_RejectedCredentials_ThrowsAccessDenied(HttpStatusCode status)
+    public async Task SendAsync_RejectedCredentials_ThrowsCredentialsRejected(HttpStatusCode status)
     {
         _panel.ForcedStatus = status;
 
-        var thrown = await Assert.ThrowsAsync<VirtualminAccessDeniedException>(
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
 
+        Assert.Equal(VirtualminFailureKind.CredentialsRejected, thrown.Kind);
         Assert.Contains(((int)status).ToString(), thrown.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A server error is a panel exception that names the program and the status, and never the body.</summary>
+    /// <summary>
+    /// HTTP 200 with the status word <c>error</c> and the permission sentence of the remote program is the one answer
+    /// that means the user signed in but may not run remote commands.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_RemoteCommandsDenied_ThrowsAccessDenied()
+    {
+        _panel.DenyRemoteCommands = true;
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.AccessDenied, thrown.Kind);
+    }
+
+    /// <summary>
+    /// A server error is a panel exception that names the program and the status, and never the body.
+    /// </summary>
     [Fact]
     public async Task SendAsync_ServerError_ThrowsWithoutTheBody()
     {
@@ -142,12 +203,16 @@ public sealed class VirtualminApiClientTests
         var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
 
+        Assert.Equal(VirtualminFailureKind.UnexpectedStatus, thrown.Kind);
         Assert.Contains("500", thrown.Message, StringComparison.Ordinal);
         Assert.Contains(nameof(VirtualminProgram.ListPlans), thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("exampleuser", thrown.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Bodies that are not the remote API's JSON are panel exceptions that do not repeat the body.</summary>
+    /// <summary>
+    /// Bodies that are not the remote API's JSON, and an <c>error</c> status that is not the permission sentence, are
+    /// malformed-answer exceptions that do not repeat the body.
+    /// </summary>
     /// <param name="body">The body the panel answers with.</param>
     [Theory]
     [InlineData("<html>login page for exampleuser</html>")]
@@ -162,43 +227,45 @@ public sealed class VirtualminApiClientTests
         var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
 
+        Assert.Equal(VirtualminFailureKind.MalformedAnswer, thrown.Kind);
         Assert.DoesNotContain("exampleuser", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("maybe", thrown.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A listing with a null item, a null value list or a null value is a panel exception, not a null reference failure.</summary>
+    /// <summary>
+    /// A listing with a null item, a null value list, a null value, a plain label line, an unnamed block or a block
+    /// with no values is a panel exception, never a skipped line and never a null reference failure.
+    /// </summary>
     /// <param name="body">The malformed body.</param>
     [Theory]
     [InlineData("""{"status":"success","data":[null]}""")]
     [InlineData("""{"status":"success","data":[{"name":"a.test","values":{"plan":null}}]}""")]
     [InlineData("""{"status":"success","data":[{"name":"a.test","values":{"plan":[null]}}]}""")]
-    public async Task SendAsync_ListingWithNulls_ThrowsAPanelException(string body)
+    [InlineData("""{"status":"success","data":[{"name":"Total","value":"1"}]}""")]
+    [InlineData("""{"status":"success","data":[{"name":"","values":{"plan":["Basic"]}}]}""")]
+    [InlineData("""{"status":"success","data":[{"values":{"plan":["Basic"]}}]}""")]
+    public async Task SendAsync_MalformedListing_ThrowsAPanelException(string body)
     {
         _panel.ForcedBody = body;
 
-        await Assert.ThrowsAsync<VirtualminPanelException>(
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.MalformedAnswer, thrown.Kind);
     }
 
-    /// <summary>A top-level line that is a plain label and value, with no block of values, is skipped.</summary>
-    [Fact]
-    public async Task SendAsync_PlainLabelLineInAListing_IsSkipped()
-    {
-        _panel.ForcedBody = """{"status":"success","data":[{"name":"Total","value":"1"},{"name":"a.test","values":{"plan":["Basic"]}}]}""";
-
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
-
-        Assert.Equal("a.test", Assert.Single(reply.Entries).Name);
-    }
-
-    /// <summary>The panel's text is masked before it is cut, so a password that straddles the cut leaves no part of itself in the log.</summary>
+    /// <summary>
+    /// The panel's text is masked before it is cut, so a password that straddles the cut leaves no part of itself in
+    /// the log.
+    /// </summary>
     [Fact]
     public async Task SendAsync_EchoedPasswordAtTheCut_IsMaskedBeforeTruncation()
     {
         _panel.AddAccount("example.test", "exampleuser");
         _panel.RefuseWritesWith = new string('x', 295) + " pw-echoed-1 and more text";
+        var command = VirtualminCommands.ChangePassword("example.test", "pw-echoed-1");
 
-        await Client().SendAsync(_endpoint, VirtualminCommands.ChangePassword("example.test", "pw-echoed-1"), CancellationToken.None);
+        await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.DoesNotContain(_logs.Lines, line => line.Contains("pw-e", StringComparison.Ordinal));
         Assert.Contains(_logs.Lines, line => line.Contains("***", StringComparison.Ordinal));
@@ -210,8 +277,9 @@ public sealed class VirtualminApiClientTests
     {
         _panel.AddAccount("example.test", "exampleuser");
         _panel.RefuseWritesWith = "first line\nsecond line\u0007";
+        var command = VirtualminCommands.ChangePassword("example.test", "pw-echoed-1");
 
-        await Client().SendAsync(_endpoint, VirtualminCommands.ChangePassword("example.test", "pw-echoed-1"), CancellationToken.None);
+        await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         var line = Assert.Single(_logs.Lines);
         Assert.Contains("first line second line", line, StringComparison.Ordinal);
@@ -219,17 +287,110 @@ public sealed class VirtualminApiClientTests
         Assert.DoesNotContain('\u0007', line);
     }
 
-    /// <summary>An answer longer than the limit is refused instead of being read into memory.</summary>
+    /// <summary>
+    /// An answer that declares a length over the limit is refused before a single byte of it is read: the body here
+    /// would never deliver one, so reading it would hang the test.
+    /// </summary>
     [Fact]
-    public async Task SendAsync_AnswerOverTheLimit_Throws()
+    public async Task SendAsync_DeclaredLengthOverTheLimit_ThrowsWithoutReading()
     {
-        _panel.ForcedBody = new string(' ', (16 * 1024 * 1024) + 1);
+        _panel.ForcedStream = new ScriptedBodyStream(0, stallAtEnd: true);
+        _panel.ForcedContentLength = VirtualminApiClient.MaxResponseBytes + 1L;
 
-        await Assert.ThrowsAsync<VirtualminPanelException>(
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.ResponseTooLarge, thrown.Kind);
     }
 
-    /// <summary>A panel that cannot be reached surfaces as the transport's own exception, because the outcome is unknown.</summary>
+    /// <summary>
+    /// An answer that declares no length but delivers more than the limit is refused while it is read, instead of being
+    /// held in memory.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_StreamedAnswerOverTheLimit_Throws()
+    {
+        _panel.ForcedStream = new ScriptedBodyStream(VirtualminApiClient.MaxResponseBytes + 1L, stallAtEnd: false);
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.ResponseTooLarge, thrown.Kind);
+    }
+
+    /// <summary>
+    /// An answer of exactly the limit is read in full, so it fails only because it is not JSON, not because of its
+    /// size.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_StreamedAnswerAtTheLimit_IsReadInFull()
+    {
+        _panel.ForcedStream = new ScriptedBodyStream(VirtualminApiClient.MaxResponseBytes, stallAtEnd: false);
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.MalformedAnswer, thrown.Kind);
+    }
+
+    /// <summary>
+    /// A body that stops arriving is cut off when the body deadline passes, and the failure is a panel exception of the
+    /// timed-out kind, not a bare cancellation.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_BodyThatStopsArriving_ThrowsTimedOutWhenTheDeadlinePasses()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        _panel.ForcedStream = body;
+        var call = Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None);
+        await body.Stalled;
+
+        _clock.Advance(VirtualminApiClient.BodyTimeout + TimeSpan.FromSeconds(1));
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(() => call);
+        Assert.Equal(VirtualminFailureKind.TimedOut, thrown.Kind);
+    }
+
+    /// <summary>
+    /// The body deadline does not fire early: a body that is still arriving just before it is not cut off, so the call
+    /// is still waiting.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_BodyBeforeTheDeadline_KeepsWaiting()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        _panel.ForcedStream = body;
+        var call = Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None);
+        await body.Stalled;
+
+        _clock.Advance(VirtualminApiClient.BodyTimeout - TimeSpan.FromSeconds(1));
+
+        Assert.False(call.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAsync<VirtualminPanelException>(() => call);
+    }
+
+    /// <summary>
+    /// A caller that cancels while the body is stalled gets the cancellation back, not a timed-out failure: the
+    /// deadline is only blamed when it is the deadline that fired.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_CallerCancelsWhileTheBodyStalls_ThrowsCancellation()
+    {
+        using var cancel = new CancellationTokenSource();
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        _panel.ForcedStream = body;
+        var call = Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), cancel.Token);
+        await body.Stalled;
+
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+    }
+
+    /// <summary>
+    /// A panel that cannot be reached surfaces as the transport's own exception, because the outcome is unknown.
+    /// </summary>
     [Fact]
     public async Task SendAsync_PanelOffline_PropagatesTheConnectionFailure()
     {
@@ -245,8 +406,9 @@ public sealed class VirtualminApiClientTests
     {
         _panel.AddAccount("example.test", "exampleuser");
         _panel.RefuseWritesWith = "Cannot set the password pw-echoed-1 for the server";
+        var command = VirtualminCommands.ChangePassword("example.test", "pw-echoed-1");
 
-        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ChangePassword("example.test", "pw-echoed-1"), CancellationToken.None);
+        var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
         Assert.False(reply.Succeeded);
         Assert.DoesNotContain(_logs.Lines, line => line.Contains("pw-echoed-1", StringComparison.Ordinal));
@@ -283,5 +445,12 @@ public sealed class VirtualminApiClientTests
     public void NameOf_UndefinedProgram_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => VirtualminProgramNames.NameOf((VirtualminProgram)99));
+    }
+
+    /// <summary>Builds the client under test over the fake panel.</summary>
+    /// <returns>The client.</returns>
+    private VirtualminApiClient Client()
+    {
+        return new VirtualminApiClient(_transport, _clock, _logs.CreateLogger<VirtualminApiClient>());
     }
 }

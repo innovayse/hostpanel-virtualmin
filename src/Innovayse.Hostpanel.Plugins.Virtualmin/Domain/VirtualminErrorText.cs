@@ -3,9 +3,9 @@ using System.Text;
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
 /// <summary>
-/// Cleans the panel's error text of everything the plugin itself sent, so no later step mistakes an echoed value for the panel's
-/// own words (a domain called <c>mypassword.com</c> is not a password refusal) and no log line carries a password or a stray
-/// control character. The one place that does this: classification and logging both use it.
+/// Cleans the panel's error text of everything the plugin itself sent, so no later step mistakes an echoed value for
+/// the panel's own words (a domain called <c>mypassword.com</c> is not a password refusal) and no log line carries a
+/// password or a stray control character. The one place that does this: classification and logging both use it.
 /// </summary>
 internal static class VirtualminErrorText
 {
@@ -13,9 +13,9 @@ internal static class VirtualminErrorText
     public const string ValuePlaceholder = "<value>";
 
     /// <summary>
-    /// Replaces every value of the call in the text, longest first so a short value cannot split a longer one, then turns
-    /// control characters into spaces. A secret is replaced wherever it occurs; any other value only as a whole token, so a
-    /// one-letter user name does not turn the panel's words into noise.
+    /// Replaces every value of the call in the text, longest first so a short value cannot split a longer one, then
+    /// turns control characters into spaces. A secret is replaced wherever it occurs; any other value only as a whole
+    /// token, so a one-letter user name does not turn the panel's words into noise.
     /// </summary>
     /// <param name="error">The panel's error text, or <see langword="null"/>.</param>
     /// <param name="command">The call the text answers.</param>
@@ -28,7 +28,10 @@ internal static class VirtualminErrorText
         }
 
         var text = error;
-        foreach (var parameter in command.Parameters.Where(p => !string.IsNullOrEmpty(p.Value)).OrderByDescending(p => p.Value?.Length ?? 0))
+        var values = command.Parameters
+            .Where(parameter => !string.IsNullOrEmpty(parameter.Value))
+            .OrderByDescending(parameter => parameter.Value?.Length ?? 0);
+        foreach (var parameter in values)
         {
             var value = parameter.Value ?? string.Empty;
             text = parameter.IsSecret

@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
@@ -16,15 +17,22 @@ internal sealed class PluginHarness
     /// <summary>A password the fake panel accepts; a synthetic value.</summary>
     public const string Password = "S3cret-pass-1";
 
-    /// <summary>The moment the fixed clock shows.</summary>
+    /// <summary>The moment the clock shows when a test starts.</summary>
     public static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Initializes the harness: a fresh fake panel and a plugin that reaches it through the fake transport.</summary>
+    /// <summary>
+    /// Initializes the harness: a fresh fake panel and a plugin that reaches it through the fake transport.
+    /// </summary>
     public PluginHarness()
     {
         Panel = new FakeVirtualminPanel();
         Logs = new RecordingLoggerFactory();
-        Plugin = new VirtualminPanelPlugin(new ConfigurationBuilder().Build(), Logs, new FakePanelTransport(Panel), new FixedTimeProvider(Now));
+        Clock = new FakeTimeProvider(Now);
+        Plugin = new VirtualminPanelPlugin(
+            new ConfigurationBuilder().Build(),
+            Logs,
+            new FakePanelTransport(Panel),
+            Clock);
     }
 
     /// <summary>Gets the fake panel.</summary>
@@ -33,11 +41,19 @@ internal sealed class PluginHarness
     /// <summary>Gets the log lines the plugin wrote.</summary>
     public RecordingLoggerFactory Logs { get; }
 
+    /// <summary>Gets the clock the plugin runs on; a test moves it to make a deadline pass.</summary>
+    public FakeTimeProvider Clock { get; }
+
     /// <summary>Gets the plugin under test.</summary>
     public VirtualminPanelPlugin Plugin { get; }
 
-    /// <summary>Gets the server the tests talk to: reached over HTTPS on the default port, with the fake panel's credentials.</summary>
-    public PanelServerConnection Server { get; } = ServerWith(FakeVirtualminPanel.AdminUser, FakeVirtualminPanel.AdminPassword, null);
+    /// <summary>
+    /// Gets the server the tests talk to: reached over HTTPS on the default port, with the fake panel's credentials.
+    /// </summary>
+    public PanelServerConnection Server { get; } = ServerWith(
+        FakeVirtualminPanel.AdminUser,
+        FakeVirtualminPanel.AdminPassword,
+        null);
 
     /// <summary>Builds a server record.</summary>
     /// <param name="username">The panel user, or <see langword="null"/>.</param>
@@ -46,7 +62,16 @@ internal sealed class PluginHarness
     /// <returns>The server.</returns>
     public static PanelServerConnection ServerWith(string? username, string? password, int? port)
     {
-        return new PanelServerConnection(7, "test-server", "panel.example.test", null, port, true, username, null, password);
+        return new PanelServerConnection(
+            7,
+            "test-server",
+            "panel.example.test",
+            null,
+            port,
+            true,
+            username,
+            null,
+            password);
     }
 
     /// <summary>Builds a create for the default server.</summary>

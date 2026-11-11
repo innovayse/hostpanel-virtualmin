@@ -39,7 +39,32 @@ public sealed class VirtualminRefusalsTests
         Assert.Null(VirtualminRefusals.Classify(error, Create));
     }
 
-    /// <summary>A domain the panel echoes back is not the panel's own words: <c>mypassword.com</c> is not a password refusal.</summary>
+    /// <summary>
+    /// Wording that says only that something already exists names no domain, so it is not taken for a domain refusal.
+    /// </summary>
+    [Fact]
+    public void Classify_AlreadyExistsWithoutAVirtualServer_IsNotRecognised()
+    {
+        Assert.Null(VirtualminRefusals.Classify("The mail alias already exists", Create));
+    }
+
+    /// <summary>The permission sentence of the remote program is found in a longer text, whatever the case.</summary>
+    /// <param name="error">The panel's error text.</param>
+    /// <param name="expected">Whether it is the permission sentence.</param>
+    [Theory]
+    [InlineData("You are not allowed to run remote commands", true)]
+    [InlineData("Error: YOU ARE NOT ALLOWED TO RUN REMOTE COMMANDS.", true)]
+    [InlineData("You are not allowed to run this command", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsRemoteAccessDenied_AnyText_RecognisesOnlyThePermissionSentence(string? error, bool expected)
+    {
+        Assert.Equal(expected, VirtualminRefusals.IsRemoteAccessDenied(error));
+    }
+
+    /// <summary>
+    /// A domain the panel echoes back is not the panel's own words: <c>mypassword.com</c> is not a password refusal.
+    /// </summary>
     [Fact]
     public void Classify_EchoedDomainThatContainsAKeyword_IsNotTakenForTheKeyword()
     {
@@ -48,11 +73,20 @@ public sealed class VirtualminRefusalsTests
         Assert.Null(VirtualminRefusals.Classify("Virtual server mypassword.com is not disabled", command));
     }
 
-    /// <summary>On a create that carries a password and a domain, an echoed domain is removed first, so the panel's real words decide.</summary>
+    /// <summary>
+    /// On a create that carries a password and a domain, an echoed domain is removed first, so the panel's real words
+    /// decide.
+    /// </summary>
     [Fact]
     public void Classify_EchoedDomainOnACreate_LetsThePanelsWordsDecide()
     {
-        var command = VirtualminCommands.CreateDomain("mypassword.com", "exampleuser", "pw-1-secret", "Basic", null, null);
+        var command = VirtualminCommands.CreateDomain(
+            "mypassword.com",
+            "exampleuser",
+            "pw-1-secret",
+            "Basic",
+            null,
+            null);
 
         var reason = VirtualminRefusals.Classify("A virtual server named mypassword.com already exists", command);
 
@@ -81,6 +115,8 @@ public sealed class VirtualminRefusalsTests
     [Fact]
     public void Classify_TextWithSeveralWords_UsesTheFirstRule()
     {
-        Assert.Equal(PanelRefusalReason.PasswordRejected, VirtualminRefusals.Classify("The password for the username is too short", Create));
+        var reason = VirtualminRefusals.Classify("The password for the username is too short", Create);
+
+        Assert.Equal(PanelRefusalReason.PasswordRejected, reason);
     }
 }

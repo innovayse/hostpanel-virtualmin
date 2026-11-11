@@ -12,28 +12,48 @@ public sealed class VirtualminErrorTextTests
     /// <returns>The call.</returns>
     private static VirtualminCommand CreateOf(string domain, string username, string password)
     {
-        return VirtualminCommands.CreateDomain(domain, username, password, "Basic", "owner@example.test", "Example Owner");
+        return VirtualminCommands.CreateDomain(
+            domain,
+            username,
+            password,
+            "Basic",
+            "owner@example.test",
+            "Example Owner");
     }
 
-    /// <summary>Every value of the call that the text echoes is replaced: the domain, the user, the e-mail address and the description.</summary>
+    /// <summary>
+    /// Every value of the call that the text echoes is replaced: the domain, the user, the e-mail address and the
+    /// description.
+    /// </summary>
     [Fact]
     public void Scrub_EchoedValues_AreReplaced()
     {
-        var text = VirtualminErrorText.Scrub("Cannot make shop.example.test for exampleuser (owner@example.test, Example Owner)", CreateOf("shop.example.test", "exampleuser", "pw-1-secret"));
+        var command = CreateOf("shop.example.test", "exampleuser", "pw-1-secret");
+
+        var text = VirtualminErrorText.Scrub(
+            "Cannot make shop.example.test for exampleuser (owner@example.test, Example Owner)",
+            command);
 
         Assert.Equal("Cannot make <value> for <value> (<value>, <value>)", text);
     }
 
-    /// <summary>A secret is replaced wherever it occurs, whatever the case, even inside a longer word, and with the secret mask.</summary>
+    /// <summary>
+    /// A secret is replaced wherever it occurs, whatever the case, even inside a longer word, and with the secret mask.
+    /// </summary>
     [Fact]
     public void Scrub_EchoedSecret_IsMaskedEverywhere()
     {
-        var text = VirtualminErrorText.Scrub("Bad PW-1-SECRET and xpw-1-secretx", CreateOf("example.test", "exampleuser", "pw-1-secret"));
+        var command = CreateOf("example.test", "exampleuser", "pw-1-secret");
+
+        var text = VirtualminErrorText.Scrub("Bad PW-1-SECRET and xpw-1-secretx", command);
 
         Assert.Equal("Bad *** and x***x", text);
     }
 
-    /// <summary>A plain value inside a longer word is left alone, so a short user name does not turn the panel's words into noise.</summary>
+    /// <summary>
+    /// A plain value inside a longer word is left alone, so a short user name does not turn the panel's words into
+    /// noise.
+    /// </summary>
     [Fact]
     public void Scrub_ShortValueInsideWords_IsNotReplaced()
     {
@@ -46,7 +66,9 @@ public sealed class VirtualminErrorTextTests
     [Fact]
     public void Scrub_LongValueBeforeItsPart_IsReplacedWhole()
     {
-        var text = VirtualminErrorText.Scrub("Domain example.test.example exists", CreateOf("example.test.example", "example", "pw-1-secret"));
+        var command = CreateOf("example.test.example", "example", "pw-1-secret");
+
+        var text = VirtualminErrorText.Scrub("Domain example.test.example exists", command);
 
         Assert.Equal("Domain <value> exists", text);
     }

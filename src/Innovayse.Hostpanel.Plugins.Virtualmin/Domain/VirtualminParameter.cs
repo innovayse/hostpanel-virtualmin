@@ -34,7 +34,9 @@ internal sealed record VirtualminParameter(string Name, string? Value, bool IsSe
         return new VirtualminParameter(name, value, true);
     }
 
-    /// <summary>Prints the record without its secret value, so the generated <c>ToString</c> never reveals it.</summary>
+    /// <summary>
+    /// Prints the record without its secret value, so the generated <c>ToString</c> never reveals it.
+    /// </summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)

@@ -42,9 +42,9 @@ The plugin has no settings of its own. The server record in Hostpanel supplies e
 
 | Server field | Meaning for this plugin |
 |---|---|
-| Host name | The name the panel's web interface answers on; the address is built from it, so the certificate is checked against it. |
+| Host name | The name the panel's web interface answers on; the address is built from it, so the certificate is checked against it. An IPv6 address is accepted and put in brackets in the address. |
 | Port | The web interface port. Empty means `10000`. |
-| Use SSL | HTTPS when on, plain HTTP when off. |
+| Use SSL | HTTPS when on, plain HTTP when off. With it off the panel user and password travel in clear text (HTTP basic authentication), so switch it off only on a network you trust. |
 | Username | The panel user that makes the calls, normally the master administrator. |
 | API token | That user's password. |
 
@@ -133,8 +133,19 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
 - An e-mail address that is clearly not one is left out of a create. Free texts (the suspend reason, the client name) have control
   characters replaced by spaces.
 - A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan.
-- The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A server with so many accounts that the
+- A plan name is matched exactly first. Only when no plan has exactly that name does a name that differs in case match, and
+  only if exactly one plan fits; a name that fits several plans is answered as an unknown package.
+- The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A declared length over that is refused
+  before a byte is read, and a body that stops arriving is cut off after 60 seconds. A server with so many accounts that the
   whole list passes that size cannot be listed or connection-tested, and the call fails instead of returning a partial list.
+- A listing entry that is not a named block of values, or holds a null value, makes the call fail; it is never skipped.
+- Access is told apart by what the panel answers. HTTP 401 or 403 means the user name or password is wrong: the connection test
+  answers authentication failed and every other operation fails (the host retries), because the plugin cannot know what a panel
+  that rejects it would have done. Only HTTP 200 with the status word `error` and the sentence `You are not allowed to run remote
+  commands` means the user signed in but may not use the remote API: every operation then answers a refusal for access denied,
+  and the connection test answers authentication failed. A server record that lacks a user, a password, a usable host name or
+  a port is not an access problem: the test answers not configured and an operation answers a refusal for another reason, and
+  nothing is sent to the panel.
 
 ## Assumptions still to verify on a server
 
@@ -143,6 +154,13 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
   matched by keyword and have not been seen on a live server.
 - The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
 - The connection test reports no panel version: the plugin does not read one.
+- The disk quota in `server_block_quota` is counted in 1 KB blocks. That unit is taken from the panel's documentation and has
+  not been seen on a live server; if the panel answers the home block size too, the figure should be scaled by it instead.
+- The remote program refuses a user without the permission by answering HTTP 200, the status word `error` and the sentence
+  `You are not allowed to run remote commands` (`Domain/VirtualminRefusals.cs`). The wording is from the panel's language file
+  and has not been seen on a live server; another text under `error` is treated as an answer that is not the remote API's.
+- A refusal that a domain already exists is recognised by the words `virtual server` and `already exists` together; a text with
+  only `already exists` is an unknown refusal, because it could be about a mail alias or a user.
 
 ## Brand assets
 

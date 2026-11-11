@@ -20,7 +20,10 @@ public sealed class VirtualminDomainReaderTests
         return new VirtualminEntry(name, map);
     }
 
-    /// <summary>An active server is read with the disk limit scaled from 1 KB blocks to bytes and the other figures kept in bytes.</summary>
+    /// <summary>
+    /// An active server is read with the disk limit scaled from 1 KB blocks to bytes and the other figures kept in
+    /// bytes.
+    /// </summary>
     [Fact]
     public void Read_ActiveServer_ScalesTheBlockQuotaAndKeepsByteFigures()
     {
@@ -43,7 +46,9 @@ public sealed class VirtualminDomainReaderTests
         Assert.Equal(1234L, domain.BandwidthUsedBytes);
     }
 
-    /// <summary>A zero limit or a limit written in words means no limit, so the limit is absent; zero usage is a real figure.</summary>
+    /// <summary>
+    /// A zero limit or a limit written in words means no limit, so the limit is absent; zero usage is a real figure.
+    /// </summary>
     [Fact]
     public void Read_UnlimitedQuotas_AreNullAndZeroUsageIsKept()
     {
@@ -88,11 +93,15 @@ public sealed class VirtualminDomainReaderTests
         Assert.Null(domain.BandwidthUsedBytes);
     }
 
-    /// <summary>A block quota too large to be counted in bytes is no figure, instead of wrapping into a wrong one.</summary>
+    /// <summary>
+    /// A block quota too large to be counted in bytes is no figure, instead of wrapping into a wrong one.
+    /// </summary>
     [Fact]
     public void Read_BlockQuotaThatOverflowsInBytes_IsNull()
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("server_block_quota", long.MaxValue.ToString())));
+        var entry = EntryOf("example.test", ("server_block_quota", long.MaxValue.ToString()));
+
+        var domain = VirtualminDomainReader.Read(entry);
 
         Assert.Null(domain.DiskLimitBytes);
     }

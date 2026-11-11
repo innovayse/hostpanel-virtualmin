@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Domain;
 /// <summary>The name rules checked before anything is sent to the panel.</summary>
 public sealed class VirtualminDomainRulesTests
 {
-    /// <summary>A well formed domain name is accepted and returned in lower case, with surrounding blanks removed.</summary>
+    /// <summary>
+    /// A well formed domain name is accepted and returned in lower case, with surrounding blanks removed.
+    /// </summary>
     /// <param name="input">The name as the host holds it.</param>
     /// <param name="expected">The normalised name.</param>
     [Theory]
@@ -21,7 +23,9 @@ public sealed class VirtualminDomainRulesTests
         Assert.Equal(expected, domain);
     }
 
-    /// <summary>A name that is empty, has one label, an empty label, a bad character or a hyphen at an edge is refused.</summary>
+    /// <summary>
+    /// A name that is empty, has one label, an empty label, a bad character or a hyphen at an edge is refused.
+    /// </summary>
     /// <param name="input">The name.</param>
     [Theory]
     [InlineData(null)]
@@ -51,13 +55,16 @@ public sealed class VirtualminDomainRulesTests
     {
         var longLabel = new string('a', VirtualminDomainRules.MaxLabelLength + 1) + ".test";
         var longName = string.Join('.', Enumerable.Repeat(new string('a', 50), 6));
+        var longestLabel = new string('a', VirtualminDomainRules.MaxLabelLength) + ".test";
 
         Assert.False(VirtualminDomainRules.TryNormalizeDomain(longLabel, out _));
         Assert.False(VirtualminDomainRules.TryNormalizeDomain(longName, out _));
-        Assert.True(VirtualminDomainRules.TryNormalizeDomain(new string('a', VirtualminDomainRules.MaxLabelLength) + ".test", out _));
+        Assert.True(VirtualminDomainRules.TryNormalizeDomain(longestLabel, out _));
     }
 
-    /// <summary>A user name starting with a lower-case letter or underscore and holding the allowed characters is accepted.</summary>
+    /// <summary>
+    /// A user name starting with a lower-case letter or underscore and holding the allowed characters is accepted.
+    /// </summary>
     /// <param name="username">The user name.</param>
     [Theory]
     [InlineData("exampleuser")]
@@ -69,7 +76,10 @@ public sealed class VirtualminDomainRulesTests
         Assert.True(VirtualminDomainRules.IsUsername(username));
     }
 
-    /// <summary>A user name that is empty, starts with a digit, has an upper-case letter, a blank or a shell character is refused.</summary>
+    /// <summary>
+    /// A user name that is empty, starts with a digit, has an upper-case letter, a blank or a shell character is
+    /// refused.
+    /// </summary>
     /// <param name="username">The user name.</param>
     [Theory]
     [InlineData(null)]
@@ -92,7 +102,10 @@ public sealed class VirtualminDomainRulesTests
         Assert.False(VirtualminDomainRules.IsUsername(new string('a', VirtualminDomainRules.MaxUsernameLength + 1)));
     }
 
-    /// <summary>A password with text and no control character can be sent; an empty one or one with a line break, which the remote API would split into arguments, cannot.</summary>
+    /// <summary>
+    /// A password with text and no control character can be sent; an empty one or one with a line break, which the
+    /// remote API would split into arguments, cannot.
+    /// </summary>
     /// <param name="password">The password.</param>
     /// <param name="expected">Whether it can be sent.</param>
     [Theory]
@@ -102,7 +115,7 @@ public sealed class VirtualminDomainRulesTests
     [InlineData(null, false)]
     [InlineData("two\nlines", false)]
     [InlineData("tab\there", false)]
-    public void IsPassword_DecidesWhatCanBeSent(string? password, bool expected)
+    public void IsPassword_AnyText_DecidesWhatCanBeSent(string? password, bool expected)
     {
         Assert.Equal(expected, VirtualminDomainRules.IsPassword(password));
     }
@@ -139,7 +152,7 @@ public sealed class VirtualminDomainRulesTests
 
     /// <summary>Control characters are found anywhere in a text.</summary>
     [Fact]
-    public void HasControlCharacters_FindsLineBreaksAndTabs()
+    public void HasControlCharacters_TextWithControlCharacters_FindsThem()
     {
         Assert.True(VirtualminDomainRules.HasControlCharacters("a\nb"));
         Assert.True(VirtualminDomainRules.HasControlCharacters("a\u0000"));
