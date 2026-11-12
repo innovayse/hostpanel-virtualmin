@@ -6,6 +6,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Changed
 
 - HTTP 401 and 403 now mean wrong credentials: the connection test answers authentication failed and an operation fails
@@ -16,6 +18,17 @@ All notable changes to this plugin are documented here. The format follows
 - A connection fault is wrapped without its detail, an answer from another host is refused before it is read, and the logged
   error text is never cut inside a surrogate pair.
 - A password change looks the account up before it judges the password.
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, because it calls the new
+  `IPanelTransport.CreateClient(PanelServerConnection)`.
+- The client of a call is created for its server, so the operator's setting "accept a self signed certificate" now
+  works for Virtualmin, which installs with a self signed certificate.
+- The client uses `PluginHttp` of the SDK for the send, the bounded and timed read of the body and the check of the
+  final host. The hand written body reader, host check, connection fault wrapping and deadline are gone. The wait for
+  the headers now has its own deadline of a minute.
+- Secrets print as `SecretMask.Text` of the SDK, and the plugin's own mask class is gone.
+- Tests run the SDK checks `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and the two
+  `PanelTransportContract` self signed checks against a transport double, and cover that a call asks for the client
+  of its server.
 
 ## [1.0.0]
 

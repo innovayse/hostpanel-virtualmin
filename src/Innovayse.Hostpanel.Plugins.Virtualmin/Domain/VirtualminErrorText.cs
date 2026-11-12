@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
@@ -35,7 +36,7 @@ internal static class VirtualminErrorText
         {
             var value = parameter.Value ?? string.Empty;
             text = parameter.IsSecret
-                ? text.Replace(value, VirtualminSecrets.Mask, StringComparison.OrdinalIgnoreCase)
+                ? text.Replace(value, SecretMask.Text, StringComparison.OrdinalIgnoreCase)
                 : ReplaceWholeToken(text, value);
         }
 

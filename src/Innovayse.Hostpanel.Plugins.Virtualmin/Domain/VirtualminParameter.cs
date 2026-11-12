@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
@@ -42,7 +43,7 @@ internal sealed record VirtualminParameter(string Name, string? Value, bool IsSe
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Name = ").Append(Name);
-        builder.Append(", Value = ").Append(IsSecret ? VirtualminSecrets.Mask : Value);
+        builder.Append(", Value = ").Append(IsSecret ? SecretMask.Text : Value);
         return true;
     }
 }

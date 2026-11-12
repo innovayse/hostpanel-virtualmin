@@ -48,6 +48,6 @@ internal static class VirtualminEndpoints
 
         var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
         var address = new UriBuilder(scheme, server.Hostname, port).Uri;
-        return new VirtualminEndpoint(address, server.Username, server.ApiToken);
+        return new VirtualminEndpoint(address, server.Username, server.ApiToken, server);
     }
 }

@@ -17,6 +17,9 @@ internal sealed class FakePanelTransport : IPanelTransport
         _handler = handler;
     }
 
+    /// <summary>Gets the server the plugin last asked a client for, or <see langword="null"/> for none.</summary>
+    public PanelServerConnection? LastServer { get; private set; }
+
     /// <summary>
     /// Gets every client the transport created, in order, so a test can tell whether one was disposed.
     /// </summary>
@@ -29,5 +32,12 @@ internal sealed class FakePanelTransport : IPanelTransport
         var client = new HttpClient(_handler, disposeHandler: false);
         Clients.Add(client);
         return client;
+    }
+
+    /// <inheritdoc/>
+    public HttpClient CreateClient(PanelServerConnection server)
+    {
+        LastServer = server;
+        return CreateClient();
     }
 }

@@ -10,7 +10,7 @@ panel's remote API. It is an external plugin: a separate .NET class library that
 `Hostpanel.Sdk` package and reaches the panel only through the host's `IPanelTransport`.
 
 - Plugin id: `virtualmin`, type `Provisioning`, capability `provisioningPanel`, server module `virtualmin`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
