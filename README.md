@@ -1,3 +1,183 @@
 # Hostpanel Virtualmin plugin
 
-A provisioning plugin for Hostpanel that drives the Virtualmin control panel, owned and published by Innovayse.
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. It lets the
+host create, suspend, change and remove hosting accounts on servers that run the Virtualmin control panel, through the
+panel's remote API. It is an external plugin: a separate .NET class library that references only the published
+`Hostpanel.Sdk` package and reaches the panel only through the host's `IPanelTransport`.
+
+- Plugin id: `virtualmin`, type `Provisioning`, capability `provisioningPanel`, server module `virtualmin`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## What it does
+
+The plugin implements `IProvisioningPanelPlugin`. An account is a top-level virtual server; its reference is the domain name.
+
+| Host operation | Remote API program | Notes |
+|---|---|---|
+| Create | `create-domain` | Idempotent on the user name: an account the panel already holds for that user is answered as already existing, with its domain. The plan is checked against `list-plans` first (a plan name in another case is sent as the panel spells it). The plan's features and limits are applied. The client's e-mail address and name are sent when the host has them. |
+| Suspend | `disable-domain` | The reason is sent as the disable reason. A server that is already disabled is a success without a call. |
+| Unsuspend | `enable-domain` | A server that is already enabled is a success without a call. |
+| Terminate | `delete-domain` | A server that is already gone is answered as already applied, never as not found. |
+| Change package | `modify-domain` with the plan | The new plan's limits are applied. An account already on the plan is a success without a call. |
+| Change password | `modify-domain` with the password | Sets the owner's password. |
+| Single sign on | none | Always answered as not supported, see below. |
+| Usage | `list-domains` (multi-line) | Disk used and quota, traffic used and quota, in bytes. A figure the panel does not state or states as unlimited is absent. |
+| Test connection | `list-domains` | Connects and counts the top-level accounts. Wrong credentials, an unreachable address and missing settings are different answers. |
+| List accounts | `list-domains` (multi-line) | One page with every top-level account: reference, domain, status, plan and the panel's login address. |
+
+Every call is a form POST to `/virtual-server/remote.cgi` with HTTP basic authentication and `json=1`, so no argument and no
+password is ever in an address. The plugin reads each account before it changes it, which is what makes a repeat after a lost
+answer end in the same state. When a change is refused, it reads the account again, because the change may have been made
+anyway.
+
+## Server settings
+
+The plugin has no settings of its own. The server record in Hostpanel supplies everything:
+
+| Server field | Meaning for this plugin |
+|---|---|
+| Host name | The name the panel's web interface answers on; the address is built from it, so the certificate is checked against it. An IPv6 address is accepted and put in brackets in the address. |
+| Port | The web interface port. Empty means `10000`. |
+| Use SSL | HTTPS when on, plain HTTP when off. With it off the panel user and password travel in clear text (HTTP basic authentication), so switch it off only on a network you trust. |
+| Username | The panel user that makes the calls, normally the master administrator. |
+| API token | That user's password. |
+
+## Single sign on
+
+The remote API signs in as the panel's administrator and has no call that starts a session for another user, and the plugin
+does not hold the account owner's password. A link that signs the client in therefore cannot be issued honestly, so
+`CreateSsoLinkAsync` answers `NotSupported` and the host falls back to its login address (the account's `ControlPanelUrl`,
+which is the panel's login page).
+
+## Install
+
+1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
+2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
+   `PluginSigning__OperatorKeys__0__PublicKey`).
+3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
+4. Open Integrations, enable the Virtualmin plugin, and add a server with the module Virtualmin.
+
+## Development
+
+```bash
+dotnet restore Innovayse.Hostpanel.Plugins.Virtualmin.sln
+dotnet build Innovayse.Hostpanel.Plugins.Virtualmin.sln -c Release
+dotnet test Innovayse.Hostpanel.Plugins.Virtualmin.sln -c Release
+```
+
+The tests run the real plugin against a fake panel that is only an HTTP handler: it keeps accounts in memory, answers the
+remote API in its JSON shape and enforces the panel's own rules (a second disable is an error, a short password is refused).
+They need no network and no credentials. They also run the SDK's `ProvisioningContract` checks for idempotent create, suspend,
+unsuspend, terminate, change package and change password, unknown accounts, the connection test, a complete listing and
+secrets that stay hidden.
+
+Layout:
+
+```
+src/Innovayse.Hostpanel.Plugins.Virtualmin/
+  Domain/            commands, replies, domain records, name rules, refusal reasons, typed failures
+  Application/       VirtualminPanelPlugin (the entry point), the writing and reading operations, Interfaces/IVirtualminApi (the port)
+  Infrastructure/    VirtualminApiClient, program names, Dtos/ (the panel's JSON)
+  plugin.json        the manifest shipped in the package
+  assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+screenshots/virtualmin-cover.webp   the cover image the marketplace shows (WebP, at most 2 MiB), shipped in the package with the other screenshots
+design/                             the editable SVG source of every image in screenshots/ (not packaged)
+tests/Innovayse.Hostpanel.Plugins.Virtualmin.Tests/   mirrors src/, plus Architecture/ and Support/
+rules/                                                the house rules for this repository (start with rules/README.md)
+.github/workflows/                                    ci.yml, release.yml
+```
+
+See `CONTRIBUTING.md` and `rules/`. In short: XML documentation on every type and member including private ones and tests,
+braces on every block, one type per file, closed value sets are enums, and a secret is never logged or put in an exception
+message.
+
+## Signing and release
+
+The package is signed with an Ed25519 key that belongs to Innovayse. The private key exists only as a secret of the protected
+`release` environment of this repository; it is never in the repository, in a log or on a branch workflow.
+[rules/plugin.md](rules/plugin.md) describes the steps: bump the version in the project file and in `plugin.json`, add a
+`CHANGELOG.md` section, merge to `main` with a green `ci.yml`, push the tag `vX.Y.Z`, and approve the `release` environment.
+
+## What was checked against the panel's source
+
+The plugin follows the panel's own source (the public `virtualmin-gpl` repository: `remote.cgi`, `json-lib.pl`,
+`list-domains.pl`, `list-plans.pl`, `create-domain.pl`, `modify-domain.pl`, `disable-domain.pl` and
+`virtual-server-lib-funcs.pl`), and the fake panel in the tests answers the way that source does:
+
+- `remote.cgi` reads the arguments with `ReadParse`, so a POST body works like a query string; an argument with an empty value is
+  passed as a switch; a value is split at each line break into separate arguments, which is why a password, a reason or a
+  description with a control character is never sent.
+- The JSON form of a multi-line listing names each block by its first line and lower-cases each printed label, replacing spaces
+  with underscores. The plugin reads `plan`, `disabled`, `server_block_quota`, `server_byte_quota_used`, `bandwidth_byte_limit`
+  and `bandwidth_byte_usage` of a server and `name` of a plan (`Domain/VirtualminFields.cs`). A plan listing names each block by
+  the plan's id. The disk quota is counted in quota blocks, taken as 1 KB (`Domain/VirtualminDomainReader.cs`); a figure that
+  overflows once scaled is dropped.
+- `list-domains --domain x` and `--user x` do not answer an empty list for a name the panel does not hold: they fail with
+  `Virtual server x does not exist` and `No top-level domain owned by x exists`. The plugin recognises exactly those two
+  sentences as "not there" (`Domain/VirtualminNoMatch.cs`) and treats every other failure as a failure.
+- `disable-domain` and `enable-domain` fail on a repeat, so the plugin reads the account before and after.
+
+## Behaviour to know
+
+- A refusal is reported to the host only when its text is a recognised final one (a rejected password, user name or domain, a
+  reached limit). Any other refusal is an unknown outcome: the call throws and the host retries. The panel's text is first cleaned
+  of the call's own values, so a domain such as `mypassword.com` is not read as a password refusal.
+- A create for a user name that already owns another domain is refused as a user name problem; one that owns the requested domain
+  is the host's own earlier attempt and answers already applied.
+- An e-mail address that is clearly not one is left out of a create. Free texts (the suspend reason, the client name) have control
+  characters replaced by spaces.
+- A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan.
+- A plan name is matched exactly first. Only when no plan has exactly that name does a name that differs in case match, and
+  only if exactly one plan fits; a name that fits several plans is answered as an unknown package.
+- The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A declared length over that is refused
+  before a byte is read, and a body that stops arriving is cut off after 60 seconds. A server with so many accounts that the
+  whole list passes that size cannot be listed or connection-tested, and the call fails instead of returning a partial list.
+- A transport fault (the panel cannot be reached, or the connection breaks before the answer is complete) is wrapped in a
+  failure of its own kind without its detail: the fault's text and inner exception are dropped, and the log holds only the
+  program and the fault's type. An operation then throws so the host retries, and the connection test answers unreachable.
+- An answer is read only when it comes from the scheme, host and port of the server record. A redirect to another host, or a
+  response that names no request, is refused before its body is read, and the call fails like any other unknown outcome.
+- A listing entry that is not a named block of values, or holds a null value, makes the call fail; it is never skipped.
+- Access is told apart by what the panel answers. HTTP 401 or 403 means the user name or password is wrong: the connection test
+  answers authentication failed and every other operation fails (the host retries), because the plugin cannot know what a panel
+  that rejects it would have done. Only HTTP 200 with the status word `error` and the sentence `You are not allowed to run remote
+  commands` means the user signed in but may not use the remote API: every operation then answers a refusal for access denied,
+  and the connection test answers authentication failed. A server record that lacks a user, a password, a usable host name or
+  a port is not an access problem: the test answers not configured and an operation answers a refusal for another reason, and
+  nothing is sent to the panel.
+
+## Assumptions still to verify on a server
+
+- `create-domain` accepts `limits-from-plan`, `default-features`, `plan`, `email` and `desc`, and `modify-domain` accepts
+  `apply-plan` (all present in the sources above); the words of the recognised refusals (`Domain/VirtualminRefusals.cs`) are
+  matched by keyword and have not been seen on a live server.
+- The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
+- The connection test reports no panel version: the plugin does not read one.
+- The disk quota in `server_block_quota` is counted in 1 KB blocks. That unit is taken from the panel's documentation and has
+  not been seen on a live server; if the panel answers the home block size too, the figure should be scaled by it instead.
+- The remote program refuses a user without the permission by answering HTTP 200, the status word `error` and the sentence
+  `You are not allowed to run remote commands` (`Domain/VirtualminRefusals.cs`). The wording is from the panel's language file
+  and has not been seen on a live server; another text under `error` is treated as an answer that is not the remote API's.
+- A refusal that a domain already exists is recognised by the words `virtual server` and `already exists` together; a text with
+  only `already exists` is an unknown refusal, because it could be about a mail alias or a user.
+
+## Brand assets
+
+Virtualmin and its logo belong to their owner. The logo in `assets/icon.svg` and in the images under `design/` and `screenshots/`
+is the official mark, unaltered, used only to identify the integration; it does not mean the owner endorses this plugin. Source:
+https://github.com/virtualmin/virtualmin-gpl/blob/master/images/brand.svg (the logo file of the panel's own repository; the same
+mark is on https://www.virtualmin.com/). Only a role and a title were added to the icon file.
+
+## Security
+
+- The panel password is the server's API token: it is held by the host encrypted, masked in every printed record, and never
+  logged or put in an exception message. A password the panel echoes in an error text is masked before it is logged.
+- The panel's error text and answers are never returned to the host: a refusal carries a reason only.
+- Domain and user names are checked before anything is sent.
+- Report vulnerabilities privately to Innovayse; do not open a public issue with credentials in it.

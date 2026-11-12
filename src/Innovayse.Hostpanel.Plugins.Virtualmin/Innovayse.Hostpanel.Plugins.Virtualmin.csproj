@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Innovayse.Hostpanel.Plugins.Virtualmin</AssemblyName>
+    <RootNamespace>Innovayse.Hostpanel.Plugins.Virtualmin</RootNamespace>
+    <Version>1.0.0</Version>
+    <Description>Virtualmin provisioning plugin for Hostpanel: creates, suspends, changes and removes hosting accounts through the Virtualmin remote API.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ExcludeAssets="runtime" keeps the SDK assemblies out of the plugin's own output: the host already loads them,
+         and a second copy breaks every cast (the host refuses such a package). -->
+    <PackageReference Include="Hostpanel.Sdk" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Innovayse.Hostpanel.Plugins.Virtualmin.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

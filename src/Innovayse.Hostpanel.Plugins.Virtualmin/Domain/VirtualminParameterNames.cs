@@ -1,0 +1,41 @@
+namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
+
+/// <summary>The argument names of the remote API programs this plugin calls.</summary>
+internal static class VirtualminParameterNames
+{
+    /// <summary>The virtual server's domain name.</summary>
+    public const string Domain = "domain";
+
+    /// <summary>The owner's Unix user name; for a list it selects the servers that user owns.</summary>
+    public const string User = "user";
+
+    /// <summary>The owner's password.</summary>
+    public const string Password = "pass";
+
+    /// <summary>The plan a new server is created on.</summary>
+    public const string Plan = "plan";
+
+    /// <summary>Takes the quotas and limits of the chosen plan for a new server.</summary>
+    public const string LimitsFromPlan = "limits-from-plan";
+
+    /// <summary>Switches on the features the plan enables by default.</summary>
+    public const string DefaultFeatures = "default-features";
+
+    /// <summary>The contact e-mail address of the owner.</summary>
+    public const string Email = "email";
+
+    /// <summary>A free-text description of the server.</summary>
+    public const string Description = "desc";
+
+    /// <summary>The reason shown for a disabled server.</summary>
+    public const string Why = "why";
+
+    /// <summary>Moves an existing server to another plan and applies that plan's limits.</summary>
+    public const string ApplyPlan = "apply-plan";
+
+    /// <summary>Asks a list program for the full details of each entry.</summary>
+    public const string Multiline = "multiline";
+
+    /// <summary>Limits a list to servers that are not sub-servers of another.</summary>
+    public const string TopLevel = "toplevel";
+}
