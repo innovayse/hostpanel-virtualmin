@@ -128,9 +128,6 @@ internal sealed class VirtualminApiClient : IVirtualminApi
             throw Failed(command.Program, headStatus, fault);
         }
     }
-        var body = await ReadBodyAsync(response, command.Program, ct);
-        return ToReply(Deserialize(body, command.Program, status), command, status);
-    }
 
     /// <summary>Builds the form POST for a call.</summary>
     /// <param name="endpoint">Where the panel is and who signs in.</param>
