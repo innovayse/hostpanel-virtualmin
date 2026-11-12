@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Infrastructure;
