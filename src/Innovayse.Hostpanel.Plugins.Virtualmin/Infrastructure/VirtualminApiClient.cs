@@ -268,13 +268,18 @@ internal sealed class VirtualminApiClient : IVirtualminApi
         return text[..(endsInPair ? MaxLoggedErrorLength - 1 : MaxLoggedErrorLength)];
     }
 
-    /// <summary>Sends the request and reads the headers of the answer, wrapping a failed connection.</summary>
+    /// <summary>
+    /// Sends the request and reads the headers of the answer, wrapping a failed connection and a wait the transport's
+    /// own timeout cut off.
+    /// </summary>
     /// <param name="client">The client the host's transport made.</param>
     /// <param name="request">The request.</param>
     /// <param name="program">The program that was called, for the failure.</param>
     /// <param name="ct">Cancellation token of the caller.</param>
     /// <returns>The response; the caller disposes it.</returns>
-    /// <exception cref="VirtualminPanelException">The panel could not be reached or the connection broke.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel could not be reached, the connection broke, or the headers did not arrive in time.
+    /// </exception>
     private async Task<HttpResponseMessage> PostAsync(
         HttpClient client,
         HttpRequestMessage request,
@@ -284,6 +289,20 @@ internal sealed class VirtualminApiClient : IVirtualminApi
         try
         {
             return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled.
+            // The fault is dropped like a transport fault: only the program and its type are logged.
+            _logger.LogWarning(
+                "Virtualmin {Program} timed out waiting for the panel ({ErrorType}).",
+                program,
+                ex.GetType().Name);
+            throw new VirtualminPanelException(
+                program,
+                VirtualminFailureKind.TimedOut,
+                null,
+                "the panel did not answer in time");
         }
         catch (Exception ex) when (IsTransportFault(ex))
         {

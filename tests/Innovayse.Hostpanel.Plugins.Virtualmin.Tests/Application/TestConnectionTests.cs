@@ -96,6 +96,20 @@ public sealed class TestConnectionTests
             line => line.Contains(FakeVirtualminPanel.AdminPassword, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A panel that does not send its headers in time is unreachable, and the test returns an answer instead of
+    /// throwing the timeout.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_HeadersThatNeverArrive_IsUnreachable()
+    {
+        _harness.Panel.HeaderTimeout = true;
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
     /// <summary>An address that answers something other than the remote API is unreachable too.</summary>
     /// <param name="status">The HTTP status the address answers.</param>
     [Theory]

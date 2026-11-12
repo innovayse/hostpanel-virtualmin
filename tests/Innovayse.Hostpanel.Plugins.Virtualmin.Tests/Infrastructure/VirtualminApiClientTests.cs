@@ -409,6 +409,27 @@ public sealed class VirtualminApiClientTests
     }
 
     /// <summary>
+    /// A panel that does not send its headers in time, when the caller has not cancelled, is a timed-out failure with
+    /// no status and no inner exception, not a bare cancellation. Only the program and the fault's type are logged.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_HeadersThatNeverArrive_ThrowsTimedOutWithoutTheFault()
+    {
+        _panel.HeaderTimeout = true;
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.TimedOut, thrown.Kind);
+        Assert.Contains("HTTP status none", thrown.Message, StringComparison.Ordinal);
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("fake panel", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        var line = Assert.Single(_logs.Lines);
+        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("fake panel", line, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// A connection that breaks in the middle of the body is a transport failure too, not a raw
     /// <see cref="IOException"/>.
     /// </summary>

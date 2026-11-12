@@ -50,7 +50,7 @@ internal sealed class VirtualminConnectionTester
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
         }
-        catch (Exception ex) when (IsUnreachable(ex, ct))
+        catch (VirtualminPanelException ex) when (IsUnreachable(ex))
         {
             // The exception type only: its text could name the request, and the panel's text never reaches the host.
             _logger.LogWarning(
@@ -74,14 +74,13 @@ internal sealed class VirtualminConnectionTester
 
     /// <summary>
     /// Tells whether a failure means the panel gave no usable answer: it did not answer, answered too slowly, or
-    /// answered something that is not its remote API. A cancellation the caller asked for is not one.
+    /// answered something that is not its remote API. The client reports every one of these as a panel failure, and a
+    /// cancellation the caller asked for is not one.
     /// </summary>
     /// <param name="ex">The failure.</param>
-    /// <param name="ct">The caller's cancellation token.</param>
     /// <returns><see langword="true"/> when the test reports the panel as unreachable.</returns>
-    private static bool IsUnreachable(Exception ex, CancellationToken ct)
+    private static bool IsUnreachable(VirtualminPanelException ex)
     {
-        return (ex is VirtualminPanelException panelFailure && !IsRefusedSignIn(panelFailure))
-            || (ex is TaskCanceledException && !ct.IsCancellationRequested);
+        return !IsRefusedSignIn(ex);
     }
 }

@@ -55,6 +55,12 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     public bool Offline { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the panel never sends its headers, so the client's own timeout cuts
+    /// the wait off the way the host's transport does.
+    /// </summary>
+    public bool HeaderTimeout { get; set; }
+
+    /// <summary>
     /// Gets or sets an HTTP status to answer every authorised request with, or <see langword="null"/> to answer
     /// normally.
     /// </summary>
@@ -167,6 +173,11 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         if (Offline)
         {
             throw new HttpRequestException("The fake panel is offline.");
+        }
+
+        if (HeaderTimeout)
+        {
+            throw new TaskCanceledException("The fake panel did not answer in time.");
         }
 
         var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(AdminUser + ":" + AdminPassword));
