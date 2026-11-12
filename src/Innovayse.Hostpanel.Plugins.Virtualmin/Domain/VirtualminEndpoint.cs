@@ -1,4 +1,6 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
+using Hostpanel.Sdk.Plugins.Provisioning;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
@@ -8,7 +10,15 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// <param name="BaseAddress">The address of the panel's web interface: scheme, host and port, with no path.</param>
 /// <param name="UserName">The panel user that makes the calls.</param>
 /// <param name="Password">The panel user's password. Secret.</param>
-internal sealed record VirtualminEndpoint(Uri BaseAddress, string UserName, string Password)
+/// <param name="Server">
+/// The server the host sent, which the transport needs to create the client for it, so the operator's setting for a
+/// self signed certificate of that server applies.
+/// </param>
+internal sealed record VirtualminEndpoint(
+    Uri BaseAddress,
+    string UserName,
+    string Password,
+    PanelServerConnection Server)
 {
     /// <summary>
     /// Gets the address of the panel's own login page, the plain address the host shows to the client. It carries no
@@ -25,7 +35,7 @@ internal sealed record VirtualminEndpoint(Uri BaseAddress, string UserName, stri
     {
         builder.Append("BaseAddress = ").Append(BaseAddress);
         builder.Append(", UserName = ").Append(UserName);
-        builder.Append(", Password = ").Append(VirtualminSecrets.Mask);
+        builder.Append(", Password = ").Append(SecretMask.Text);
         return true;
     }
 }

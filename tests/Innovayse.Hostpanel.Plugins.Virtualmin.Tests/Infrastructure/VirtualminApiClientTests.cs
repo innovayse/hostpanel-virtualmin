@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
@@ -31,7 +32,8 @@ public sealed class VirtualminApiClientTests
     private readonly VirtualminEndpoint _endpoint = new(
         new Uri("https://panel.example.test:10000/"),
         FakeVirtualminPanel.AdminUser,
-        FakeVirtualminPanel.AdminPassword);
+        FakeVirtualminPanel.AdminPassword,
+        PluginHarness.ServerWith(FakeVirtualminPanel.AdminUser, FakeVirtualminPanel.AdminPassword, null));
 
     /// <summary>Initializes the test: the transport over the fake panel.</summary>
     public VirtualminApiClientTests()
@@ -404,7 +406,7 @@ public sealed class VirtualminApiClientTests
         Assert.Null(thrown.InnerException);
         Assert.DoesNotContain("offline", thrown.Message, StringComparison.OrdinalIgnoreCase);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("offline", line, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -425,7 +427,7 @@ public sealed class VirtualminApiClientTests
         Assert.Null(thrown.InnerException);
         Assert.DoesNotContain("fake panel", thrown.Message, StringComparison.OrdinalIgnoreCase);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.TimedOut), line, StringComparison.Ordinal);
         Assert.DoesNotContain("fake panel", line, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -444,7 +446,7 @@ public sealed class VirtualminApiClientTests
         Assert.Equal(VirtualminFailureKind.TransportFailed, thrown.Kind);
         Assert.Null(thrown.InnerException);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
     }
 

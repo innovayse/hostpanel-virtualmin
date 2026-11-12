@@ -1,5 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Domain;
 
@@ -93,7 +94,8 @@ public sealed class VirtualminCommandsTests
         var endpoint = new VirtualminEndpoint(
             new Uri("https://panel.example.test:10000/"),
             "panel-admin",
-            "panel-secret-9");
+            "panel-secret-9",
+            PluginHarness.ServerWith("panel-admin", "panel-secret-9", null));
         var createPassword = create.Parameters.Single(parameter => parameter.Name == "pass");
         var changePassword = change.Parameters.Single(parameter => parameter.Name == "pass");
 

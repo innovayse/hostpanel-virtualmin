@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
@@ -23,10 +25,13 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     public const int MaxResponseBytes = 16 * 1024 * 1024;
 
     /// <summary>
-    /// How long reading an answer's body may take, counted from the moment the headers arrived. The host's transport
-    /// bounds the wait for the headers; nothing else bounds a body that stops arriving.
+    /// How long reading an answer's body may take, counted from the moment the headers arrived. Nothing else bounds a
+    /// body that stops arriving.
     /// </summary>
     public static readonly TimeSpan BodyTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long the wait for the headers of an answer may take.</summary>
+    public static readonly TimeSpan HeadersTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>The path of the remote program endpoint on the panel's web interface.</summary>
     private const string RemotePath = "/virtual-server/remote.cgi";
@@ -55,21 +60,18 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     /// <summary>The most characters of the panel's error text written to the log.</summary>
     private const int MaxLoggedErrorLength = 300;
 
-    /// <summary>The size of the buffer the answer is read through.</summary>
-    private const int ReadChunkBytes = 81920;
-
     /// <summary>The host's way to reach a panel.</summary>
     private readonly IPanelTransport _transport;
 
-    /// <summary>The clock the body deadline runs on.</summary>
-    private readonly TimeProvider _timeProvider;
+    /// <summary>Sends the requests and reads the bodies, with the deadlines running on the injected clock.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>Records refusals; never an address, a password or a whole answer.</summary>
     private readonly ILogger<VirtualminApiClient> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="VirtualminApiClient"/> class.</summary>
     /// <param name="transport">The host's way to reach a panel.</param>
-    /// <param name="timeProvider">The clock the body deadline runs on.</param>
+    /// <param name="timeProvider">The clock the deadlines run on.</param>
     /// <param name="logger">Records refusals.</param>
     public VirtualminApiClient(
         IPanelTransport transport,
@@ -77,7 +79,7 @@ internal sealed class VirtualminApiClient : IVirtualminApi
         ILogger<VirtualminApiClient> logger)
     {
         _transport = transport;
-        _timeProvider = timeProvider;
+        _pluginHttp = new PluginHttp(timeProvider);
         _logger = logger;
     }
 
@@ -87,68 +89,44 @@ internal sealed class VirtualminApiClient : IVirtualminApi
         VirtualminCommand command,
         CancellationToken ct)
     {
-        using var client = _transport.CreateClient();
+        // The client is created for the server, so the operator's setting for a self signed certificate applies.
+        using var client = _transport.CreateClient(endpoint.Server);
         using var request = BuildRequest(endpoint, command);
-        using var response = await PostAsync(client, request, command.Program, ct);
-
-        // A redirect to another host must not be followed: its answer is not the panel's, and the body is not read.
-        if (!CameFrom(response, endpoint))
+        int? headStatus = null;
+        try
         {
-            throw new VirtualminPanelException(
-                command.Program,
-                VirtualminFailureKind.UnexpectedHost,
-                (int)response.StatusCode,
-                "the answer did not come from the panel's address");
-        }
+            using var response = await _pluginHttp.SendAsync(client, request, HeadersTimeout, ct);
+            var status = (int)response.StatusCode;
+            headStatus = status;
 
-        var status = (int)response.StatusCode;
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            // A redirect to another host must not be followed: its answer is not the panel's, and the body is not read.
+            PluginHttp.EnsureFinalHost(response, endpoint.BaseAddress);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                throw new VirtualminPanelException(
+                    command.Program,
+                    VirtualminFailureKind.CredentialsRejected,
+                    status,
+                    "the panel rejected the credentials");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new VirtualminPanelException(
+                    command.Program,
+                    VirtualminFailureKind.UnexpectedStatus,
+                    status,
+                    "unexpected HTTP status");
+            }
+
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, BodyTimeout, ct);
+            var body = Encoding.UTF8.GetString(bytes);
+            return ToReply(Deserialize(body, command.Program, status), command, status);
+        }
+        catch (PluginHttpException fault)
         {
-            throw new VirtualminPanelException(
-                command.Program,
-                VirtualminFailureKind.CredentialsRejected,
-                status,
-                "the panel rejected the credentials");
+            throw Failed(command.Program, headStatus, fault);
         }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new VirtualminPanelException(
-                command.Program,
-                VirtualminFailureKind.UnexpectedStatus,
-                status,
-                "unexpected HTTP status");
-        }
-
-        var body = await ReadBodyAsync(response, command.Program, ct);
-        return ToReply(Deserialize(body, command.Program, status), command, status);
-    }
-
-    /// <summary>Tells whether a fault is the connection failing rather than the panel answering.</summary>
-    /// <param name="ex">The fault.</param>
-    /// <returns><see langword="true"/> when the fault is a failed request or a broken stream.</returns>
-    private static bool IsTransportFault(Exception ex)
-    {
-        return ex is HttpRequestException or IOException;
-    }
-
-    /// <summary>
-    /// Tells whether the answer was produced by the address the call was sent to: same scheme, host and port. A missing
-    /// request on the response means the origin cannot be told, so the answer is not trusted.
-    /// </summary>
-    /// <param name="response">The response, whose headers have arrived.</param>
-    /// <param name="endpoint">Where the call was sent.</param>
-    /// <returns><see langword="true"/> when the answer came from the endpoint's own scheme, host and port.</returns>
-    private static bool CameFrom(HttpResponseMessage response, VirtualminEndpoint endpoint)
-    {
-        var answered = response.RequestMessage?.RequestUri;
-        return answered is not null
-            && Uri.Compare(
-                answered,
-                endpoint.BaseAddress,
-                UriComponents.SchemeAndServer,
-                UriFormat.Unescaped,
-                StringComparison.OrdinalIgnoreCase) == 0;
     }
 
     /// <summary>Builds the form POST for a call.</summary>
@@ -269,129 +247,29 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     }
 
     /// <summary>
-    /// Sends the request and reads the headers of the answer, wrapping a failed connection and a wait the transport's
-    /// own timeout cut off.
-    /// </summary>
-    /// <param name="client">The client the host's transport made.</param>
-    /// <param name="request">The request.</param>
-    /// <param name="program">The program that was called, for the failure.</param>
-    /// <param name="ct">Cancellation token of the caller.</param>
-    /// <returns>The response; the caller disposes it.</returns>
-    /// <exception cref="VirtualminPanelException">
-    /// The panel could not be reached, the connection broke, or the headers did not arrive in time.
-    /// </exception>
-    private async Task<HttpResponseMessage> PostAsync(
-        HttpClient client,
-        HttpRequestMessage request,
-        VirtualminProgram program,
-        CancellationToken ct)
-    {
-        try
-        {
-            return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled.
-            // The fault is dropped like a transport fault: only the program and its type are logged.
-            _logger.LogWarning(
-                "Virtualmin {Program} timed out waiting for the panel ({ErrorType}).",
-                program,
-                ex.GetType().Name);
-            throw new VirtualminPanelException(
-                program,
-                VirtualminFailureKind.TimedOut,
-                null,
-                "the panel did not answer in time");
-        }
-        catch (Exception ex) when (IsTransportFault(ex))
-        {
-            throw TransportFailure(program, ex);
-        }
-    }
-
-    /// <summary>
-    /// Logs a failed connection and builds the failure that replaces it. The fault itself is dropped: its text and its
-    /// inner exceptions can name the address or a credential, so only the program and the fault's type are recorded.
+    /// Logs a failure of the HTTP exchange and builds the plugin's own failure for it. The fault is dropped: its text
+    /// can name the address or a credential, so only the program and the kind of fault are recorded.
     /// </summary>
     /// <param name="program">The program that was called.</param>
-    /// <param name="fault">The connection fault.</param>
+    /// <param name="status">The HTTP status when the headers had arrived, otherwise <see langword="null"/>.</param>
+    /// <param name="fault">The failure the HTTP helper reported.</param>
     /// <returns>The exception to throw, with no inner exception.</returns>
-    private VirtualminPanelException TransportFailure(VirtualminProgram program, Exception fault)
+    private VirtualminPanelException Failed(VirtualminProgram program, int? status, PluginHttpException fault)
     {
-        _logger.LogWarning(
-            "Virtualmin {Program} could not reach the panel ({ErrorType}).",
-            program,
-            fault.GetType().Name);
-        return new VirtualminPanelException(
-            program,
-            VirtualminFailureKind.TransportFailed,
-            null,
-            "the connection to the panel failed");
-    }
-
-    /// <summary>
-    /// Reads the answer body, refusing one longer than <see cref="MaxResponseBytes"/> and one that does not arrive
-    /// within <see cref="BodyTimeout"/>. A declared length over the limit is refused before a byte is read.
-    /// </summary>
-    /// <param name="response">The response, whose headers have arrived.</param>
-    /// <param name="program">The program that was called, for the failure.</param>
-    /// <param name="ct">Cancellation token of the caller.</param>
-    /// <returns>The body text.</returns>
-    /// <exception cref="VirtualminPanelException">
-    /// The body is longer than the limit, arrives too slowly, or the connection broke while it was read.
-    /// </exception>
-    private async Task<string> ReadBodyAsync(
-        HttpResponseMessage response,
-        VirtualminProgram program,
-        CancellationToken ct)
-    {
-        var status = (int)response.StatusCode;
-        if (response.Content.Headers.ContentLength > MaxResponseBytes)
+        _logger.LogWarning("Virtualmin {Program} failed ({Fault}).", program, fault.Fault);
+        var (kind, problem) = fault.Fault switch
         {
-            throw new VirtualminPanelException(
-                program,
-                VirtualminFailureKind.ResponseTooLarge,
-                status,
-                "the answer is too large");
-        }
-
-        using var deadline = new CancellationTokenSource(BodyTimeout, _timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(linked.Token);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[ReadChunkBytes];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, linked.Token)) > 0)
-            {
-                if (buffer.Length + read > MaxResponseBytes)
-                {
-                    throw new VirtualminPanelException(
-                        program,
-                        VirtualminFailureKind.ResponseTooLarge,
-                        status,
-                        "the answer is too large");
-                }
-
-                buffer.Write(chunk, 0, read);
-            }
-
-            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-        }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
-        {
-            throw new VirtualminPanelException(
-                program,
-                VirtualminFailureKind.TimedOut,
-                status,
-                "the answer did not arrive in time");
-        }
-        catch (Exception ex) when (IsTransportFault(ex))
-        {
-            throw TransportFailure(program, ex);
-        }
+            PluginHttpFault.TooLarge => (VirtualminFailureKind.ResponseTooLarge, "the answer is too large"),
+            PluginHttpFault.UnexpectedHost => (
+                VirtualminFailureKind.UnexpectedHost,
+                "the answer did not come from the panel's address"),
+            PluginHttpFault.Transport => (
+                VirtualminFailureKind.TransportFailed,
+                "the connection to the panel failed"),
+            PluginHttpFault.TimedOut => (VirtualminFailureKind.TimedOut, "the panel did not answer in time"),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault.Fault, "Unknown HTTP fault."),
+        };
+        return new VirtualminPanelException(program, kind, status, problem);
     }
 
     /// <summary>Maps the wire answer to the domain reply and logs a refusal.</summary>

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "virtualmin",
   "name": "Virtualmin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Creates, suspends, changes and removes hosting accounts on servers running the Virtualmin control panel.",
   "type": "Provisioning",
