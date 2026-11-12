@@ -138,6 +138,11 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
 - The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A declared length over that is refused
   before a byte is read, and a body that stops arriving is cut off after 60 seconds. A server with so many accounts that the
   whole list passes that size cannot be listed or connection-tested, and the call fails instead of returning a partial list.
+- A transport fault (the panel cannot be reached, or the connection breaks before the answer is complete) is wrapped in a
+  failure of its own kind without its detail: the fault's text and inner exception are dropped, and the log holds only the
+  program and the fault's type. An operation then throws so the host retries, and the connection test answers unreachable.
+- An answer is read only when it comes from the scheme, host and port of the server record. A redirect to another host, or a
+  response that names no request, is refused before its body is read, and the call fails like any other unknown outcome.
 - A listing entry that is not a named block of values, or holds a null value, makes the call fail; it is never skipped.
 - Access is told apart by what the panel answers. HTTP 401 or 403 means the user name or password is wrong: the connection test
   answers authentication failed and every other operation fails (the host retries), because the plugin cannot know what a panel

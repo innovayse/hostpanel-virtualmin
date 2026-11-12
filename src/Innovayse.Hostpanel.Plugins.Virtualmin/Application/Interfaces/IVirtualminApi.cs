@@ -14,9 +14,9 @@ internal interface IVirtualminApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The panel's answer. A call the panel refused is a failed reply, not an exception.</returns>
     /// <exception cref="VirtualminPanelException">
-    /// The panel rejected the credentials, does not let the user run remote commands, or answered something that is not
-    /// its remote API, so the outcome is unknown; the exception's kind says which.
+    /// The panel could not be reached, rejected the credentials, does not let the user run remote commands, answered
+    /// from another host, or answered something that is not its remote API, so the outcome is unknown; the exception's
+    /// kind says which.
     /// </exception>
-    /// <exception cref="HttpRequestException">The panel could not be reached.</exception>
     Task<VirtualminReply> SendAsync(VirtualminEndpoint endpoint, VirtualminCommand command, CancellationToken ct);
 }

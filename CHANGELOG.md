@@ -13,6 +13,8 @@ All notable changes to this plugin are documented here. The format follows
   A server record the plugin cannot use is refused for another reason.
 - The answer body is read under a deadline and a declared length over the limit is refused before reading.
 - A plan name matches exactly first, then ignoring case only when one plan fits. A malformed listing entry fails the call.
+- A connection fault is wrapped without its detail, an answer from another host is refused before it is read, and the logged
+  error text is never cut inside a surrogate pair.
 - A password change looks the account up before it judges the password.
 
 ## [1.0.0]

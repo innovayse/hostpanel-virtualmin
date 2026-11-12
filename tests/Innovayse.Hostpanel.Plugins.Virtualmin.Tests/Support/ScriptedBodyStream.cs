@@ -2,8 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 /// <summary>
 /// A response body that cannot seek, so the client never learns its length from it. It yields a set number of blank
-/// bytes and then either ends or never delivers another byte, which is how a test shows an oversized body and a body
-/// that stops arriving.
+/// bytes and then ends, never delivers another byte, or breaks with an <see cref="IOException"/>, which is how a test
+/// shows an oversized body, a body that stops arriving and a connection that drops in the middle of a body.
 /// </summary>
 internal sealed class ScriptedBodyStream : Stream
 {
@@ -13,16 +13,23 @@ internal sealed class ScriptedBodyStream : Stream
     /// <summary>Whether the stream waits forever, instead of ending, once the bytes are delivered.</summary>
     private readonly bool _stallAtEnd;
 
+    /// <summary>
+    /// Whether the stream breaks with an <see cref="IOException"/>, instead of ending, once the bytes are delivered.
+    /// </summary>
+    private readonly bool _breakAtEnd;
+
     /// <summary>Completes when the stream has started to wait for a byte that never comes.</summary>
     private readonly TaskCompletionSource _stalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Initializes the stream.</summary>
     /// <param name="length">How many blank bytes it delivers.</param>
     /// <param name="stallAtEnd">Whether it waits forever, instead of ending, after the last byte.</param>
-    public ScriptedBodyStream(long length, bool stallAtEnd)
+    /// <param name="breakAtEnd">Whether it breaks with an <see cref="IOException"/>, instead of ending.</param>
+    public ScriptedBodyStream(long length, bool stallAtEnd, bool breakAtEnd = false)
     {
         _remaining = length;
         _stallAtEnd = stallAtEnd;
+        _breakAtEnd = breakAtEnd;
     }
 
     /// <summary>
@@ -55,6 +62,11 @@ internal sealed class ScriptedBodyStream : Stream
     {
         if (_remaining == 0)
         {
+            if (_breakAtEnd)
+            {
+                throw new IOException("The connection was reset by the peer.");
+            }
+
             if (_stallAtEnd)
             {
                 _stalled.TrySetResult();

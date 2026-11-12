@@ -73,7 +73,7 @@ public sealed class SuspendAndUnsuspendTests
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.LoseNextWriteAnswer = true;
-        await Assert.ThrowsAsync<HttpRequestException>(
+        await Assert.ThrowsAsync<VirtualminPanelException>(
             () => _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None));
 
         var retry = await _harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);

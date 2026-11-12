@@ -105,18 +105,23 @@ public sealed class AccessAndFailureTests
     }
 
     /// <summary>
-    /// A panel that cannot be reached makes an operation throw, because the host must treat it as unfinished and retry.
+    /// A panel that cannot be reached makes an operation throw a transport failure, because the host must treat it as
+    /// unfinished and retry; the transport's own fault is not carried along.
     /// </summary>
     [Fact]
-    public async Task Operations_PanelOffline_ThrowSoTheHostRetries()
+    public async Task Operations_PanelOffline_ThrowTransportFailedSoTheHostRetries()
     {
         _harness.Panel.Offline = true;
         var terminate = new PanelTerminateContext(_harness.Server, new PanelService(1, PluginHarness.Domain), "r");
 
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var created = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var terminated = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => _harness.Plugin.TerminateAccountAsync(terminate, CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.TransportFailed, created.Kind);
+        Assert.Equal(VirtualminFailureKind.TransportFailed, terminated.Kind);
+        Assert.Null(created.InnerException);
     }
 
     /// <summary>

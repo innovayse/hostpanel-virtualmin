@@ -78,6 +78,18 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     public long? ForcedContentLength { get; set; }
 
     /// <summary>
+    /// Gets or sets the address every answer claims to come from, as after a redirect to another host, or
+    /// <see langword="null"/> to answer from the address the request was sent to.
+    /// </summary>
+    public Uri? AnswerFromAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the answers carry no request at all, as a response that was built
+    /// without one.
+    /// </summary>
+    public bool OmitAnsweredRequest { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the next change is carried out and its answer then lost, as a dropped
     /// connection would.
     /// </summary>
@@ -119,13 +131,35 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         return Requests.Count(request => request.Program == program);
     }
 
-    /// <summary>Answers a request the way the panel would and records it.</summary>
+    /// <summary>
+    /// Answers a request the way the panel would, records it, and names the request the answer belongs to, as the real
+    /// transport does after any redirect.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The canned response.</returns>
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
+    {
+        var response = await AnswerAsync(request, cancellationToken);
+        if (AnswerFromAddress is { } other)
+        {
+            response.RequestMessage = new HttpRequestMessage(request.Method, other);
+        }
+        else if (!OmitAnsweredRequest)
+        {
+            response.RequestMessage = request;
+        }
+
+        return response;
+    }
+
+    /// <summary>Answers a request the way the panel would and records it.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The canned response.</returns>
+    private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var recorded = await RecordAsync(request, cancellationToken);
         Requests.Add(recorded);

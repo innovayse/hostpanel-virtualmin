@@ -32,4 +32,15 @@ internal enum VirtualminFailureKind
 
     /// <summary>The panel refused a change for a reason the plugin does not recognise as final.</summary>
     UnrecognisedRefusal = 8,
+
+    /// <summary>
+    /// The panel could not be reached, or the connection broke before the answer was complete, so the outcome of the
+    /// call is unknown.
+    /// </summary>
+    TransportFailed = 9,
+
+    /// <summary>
+    /// The answer did not come from the panel the call was sent to (a redirect to another host), so it is not read.
+    /// </summary>
+    UnexpectedHost = 10,
 }

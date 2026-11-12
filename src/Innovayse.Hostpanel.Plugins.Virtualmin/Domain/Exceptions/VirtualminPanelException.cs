@@ -4,9 +4,10 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 
 /// <summary>
 /// The panel did not answer in a way the plugin can act on: an unexpected HTTP status, rejected credentials, a body
-/// that is not the remote API's JSON, or a refusal the plugin does not recognise. The outcome of the call is then
-/// unknown, so the host treats the operation as unfinished and retries it. The message names the program and the
-/// status only, never a response body.
+/// that is not the remote API's JSON, a connection that failed, an answer from another host, or a refusal the plugin
+/// does not recognise. The outcome of the call is then unknown, so the host treats the operation as unfinished and
+/// retries it. The message names the program and the status only, never a response body and never the text of the
+/// transport's own fault.
 /// </summary>
 internal sealed class VirtualminPanelException : Exception
 {

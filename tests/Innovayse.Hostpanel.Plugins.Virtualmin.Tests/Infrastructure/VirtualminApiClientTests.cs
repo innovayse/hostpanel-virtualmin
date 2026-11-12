@@ -389,15 +389,106 @@ public sealed class VirtualminApiClientTests
     }
 
     /// <summary>
-    /// A panel that cannot be reached surfaces as the transport's own exception, because the outcome is unknown.
+    /// A panel that cannot be reached surfaces as a transport failure with no inner exception, because the outcome is
+    /// unknown and the transport's own text can name the address. Only the program and the fault's type are logged.
     /// </summary>
     [Fact]
-    public async Task SendAsync_PanelOffline_PropagatesTheConnectionFailure()
+    public async Task SendAsync_PanelOffline_ThrowsTransportFailedWithoutTheFault()
     {
         _panel.Offline = true;
 
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
             () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.TransportFailed, thrown.Kind);
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("offline", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        var line = Assert.Single(_logs.Lines);
+        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("offline", line, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A connection that breaks in the middle of the body is a transport failure too, not a raw
+    /// <see cref="IOException"/>.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_ConnectionBreaksInTheMiddleOfTheBody_ThrowsTransportFailed()
+    {
+        _panel.ForcedStream = new ScriptedBodyStream(10, stallAtEnd: false, breakAtEnd: true);
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.TransportFailed, thrown.Kind);
+        Assert.Null(thrown.InnerException);
+        var line = Assert.Single(_logs.Lines);
+        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An answer that comes from another host, as after a redirect, is refused before its body is read, whatever
+    /// status it carries.
+    /// </summary>
+    /// <param name="address">The address the answer claims to come from.</param>
+    [Theory]
+    [InlineData("https://other.example.test:10000/virtual-server/remote.cgi")]
+    [InlineData("https://panel.example.test:10001/virtual-server/remote.cgi")]
+    [InlineData("http://panel.example.test:10000/virtual-server/remote.cgi")]
+    public async Task SendAsync_AnswerFromAnotherAddress_ThrowsUnexpectedHostWithoutReadingTheBody(string address)
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        _panel.ForcedStream = body;
+        _panel.AnswerFromAddress = new Uri(address);
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.UnexpectedHost, thrown.Kind);
+        Assert.False(body.Stalled.IsCompleted);
+    }
+
+    /// <summary>An answer that names no request cannot be tied to the panel, so it is refused.</summary>
+    [Fact]
+    public async Task SendAsync_AnswerWithNoRequest_ThrowsUnexpectedHost()
+    {
+        _panel.OmitAnsweredRequest = true;
+
+        var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None));
+
+        Assert.Equal(VirtualminFailureKind.UnexpectedHost, thrown.Kind);
+    }
+
+    /// <summary>The same host written in another case, with the scheme's default port, is the same address.</summary>
+    [Fact]
+    public async Task SendAsync_AnswerFromTheSameAddressInAnotherCase_IsRead()
+    {
+        _panel.AnswerFromAddress = new Uri("https://PANEL.example.test:10000/other/path");
+
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListPlans(), CancellationToken.None);
+
+        Assert.True(reply.Succeeded);
+    }
+
+    /// <summary>
+    /// The panel's error text is cut for the log without splitting a surrogate pair, so the line never holds half of a
+    /// character.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_LongRefusalEndingInASurrogatePair_IsCutBeforeThePair()
+    {
+        _panel.AddAccount("example.test", "exampleuser");
+        _panel.RefuseWritesWith = new string('a', 299) + "\U0001F600" + "tail";
+        var command = VirtualminCommands.ChangePassword("example.test", "pw-echoed-1");
+
+        await Client().SendAsync(_endpoint, command, CancellationToken.None);
+
+        var line = Assert.Single(_logs.Lines);
+        Assert.Contains(new string('a', 299), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("tail", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(line, char.IsSurrogate);
     }
 
     /// <summary>A password the panel echoes back in an error never reaches the log.</summary>

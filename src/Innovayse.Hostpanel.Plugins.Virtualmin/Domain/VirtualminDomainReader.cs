@@ -11,6 +11,9 @@ internal static class VirtualminDomainReader
     /// <summary>The size of one quota block in bytes: the panel counts a disk quota in 1 KB blocks.</summary>
     public const long QuotaBlockBytes = 1024;
 
+    /// <summary>The size of one counted unit of a figure the panel states in single bytes.</summary>
+    private const long ByteUnit = 1;
+
     /// <summary>The value words that mean a label is present but switched off.</summary>
     private static readonly string[] OffWords = ["no", "false", "0"];
 
@@ -26,10 +29,10 @@ internal static class VirtualminDomainReader
             entry.Name.ToLowerInvariant(),
             entry.First(VirtualminFields.PlanName),
             IsOn(entry.First(VirtualminFields.Disabled)),
-            Figure(entry.First(VirtualminFields.QuotaUsedBytes), 1, allowZero: true),
+            Figure(entry.First(VirtualminFields.QuotaUsedBytes), ByteUnit, allowZero: true),
             Figure(entry.First(VirtualminFields.QuotaBlocks), QuotaBlockBytes, allowZero: false),
-            Figure(entry.First(VirtualminFields.BandwidthByteUsage), 1, allowZero: true),
-            Figure(entry.First(VirtualminFields.BandwidthByteLimit), 1, allowZero: false));
+            Figure(entry.First(VirtualminFields.BandwidthByteUsage), ByteUnit, allowZero: true),
+            Figure(entry.First(VirtualminFields.BandwidthByteLimit), ByteUnit, allowZero: false));
     }
 
     /// <summary>Tells whether a flag-like label is on: it has a value and the value is not a refusal word.</summary>

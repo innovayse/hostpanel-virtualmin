@@ -66,7 +66,7 @@ public sealed class TerminateAccountTests
     {
         _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
         _harness.Panel.LoseNextWriteAnswer = true;
-        await Assert.ThrowsAsync<HttpRequestException>(
+        await Assert.ThrowsAsync<VirtualminPanelException>(
             () => _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None));
 
         var retry = await _harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None);

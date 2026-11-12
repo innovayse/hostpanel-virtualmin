@@ -89,7 +89,17 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     {
         using var client = _transport.CreateClient();
         using var request = BuildRequest(endpoint, command);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await PostAsync(client, request, command.Program, ct);
+
+        // A redirect to another host must not be followed: its answer is not the panel's, and the body is not read.
+        if (!CameFrom(response, endpoint))
+        {
+            throw new VirtualminPanelException(
+                command.Program,
+                VirtualminFailureKind.UnexpectedHost,
+                (int)response.StatusCode,
+                "the answer did not come from the panel's address");
+        }
 
         var status = (int)response.StatusCode;
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -112,6 +122,33 @@ internal sealed class VirtualminApiClient : IVirtualminApi
 
         var body = await ReadBodyAsync(response, command.Program, ct);
         return ToReply(Deserialize(body, command.Program, status), command, status);
+    }
+
+    /// <summary>Tells whether a fault is the connection failing rather than the panel answering.</summary>
+    /// <param name="ex">The fault.</param>
+    /// <returns><see langword="true"/> when the fault is a failed request or a broken stream.</returns>
+    private static bool IsTransportFault(Exception ex)
+    {
+        return ex is HttpRequestException or IOException;
+    }
+
+    /// <summary>
+    /// Tells whether the answer was produced by the address the call was sent to: same scheme, host and port. A missing
+    /// request on the response means the origin cannot be told, so the answer is not trusted.
+    /// </summary>
+    /// <param name="response">The response, whose headers have arrived.</param>
+    /// <param name="endpoint">Where the call was sent.</param>
+    /// <returns><see langword="true"/> when the answer came from the endpoint's own scheme, host and port.</returns>
+    private static bool CameFrom(HttpResponseMessage response, VirtualminEndpoint endpoint)
+    {
+        var answered = response.RequestMessage?.RequestUri;
+        return answered is not null
+            && Uri.Compare(
+                answered,
+                endpoint.BaseAddress,
+                UriComponents.SchemeAndServer,
+                UriFormat.Unescaped,
+                StringComparison.OrdinalIgnoreCase) == 0;
     }
 
     /// <summary>Builds the form POST for a call.</summary>
@@ -221,7 +258,57 @@ internal sealed class VirtualminApiClient : IVirtualminApi
             return "no text";
         }
 
-        return text.Length <= MaxLoggedErrorLength ? text : text[..MaxLoggedErrorLength];
+        if (text.Length <= MaxLoggedErrorLength)
+        {
+            return text;
+        }
+
+        // Cutting between the two halves of a surrogate pair would leave an invalid character in the log.
+        var endsInPair = char.IsHighSurrogate(text[MaxLoggedErrorLength - 1]);
+        return text[..(endsInPair ? MaxLoggedErrorLength - 1 : MaxLoggedErrorLength)];
+    }
+
+    /// <summary>Sends the request and reads the headers of the answer, wrapping a failed connection.</summary>
+    /// <param name="client">The client the host's transport made.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="program">The program that was called, for the failure.</param>
+    /// <param name="ct">Cancellation token of the caller.</param>
+    /// <returns>The response; the caller disposes it.</returns>
+    /// <exception cref="VirtualminPanelException">The panel could not be reached or the connection broke.</exception>
+    private async Task<HttpResponseMessage> PostAsync(
+        HttpClient client,
+        HttpRequestMessage request,
+        VirtualminProgram program,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (Exception ex) when (IsTransportFault(ex))
+        {
+            throw TransportFailure(program, ex);
+        }
+    }
+
+    /// <summary>
+    /// Logs a failed connection and builds the failure that replaces it. The fault itself is dropped: its text and its
+    /// inner exceptions can name the address or a credential, so only the program and the fault's type are recorded.
+    /// </summary>
+    /// <param name="program">The program that was called.</param>
+    /// <param name="fault">The connection fault.</param>
+    /// <returns>The exception to throw, with no inner exception.</returns>
+    private VirtualminPanelException TransportFailure(VirtualminProgram program, Exception fault)
+    {
+        _logger.LogWarning(
+            "Virtualmin {Program} could not reach the panel ({ErrorType}).",
+            program,
+            fault.GetType().Name);
+        return new VirtualminPanelException(
+            program,
+            VirtualminFailureKind.TransportFailed,
+            null,
+            "the connection to the panel failed");
     }
 
     /// <summary>
@@ -232,7 +319,9 @@ internal sealed class VirtualminApiClient : IVirtualminApi
     /// <param name="program">The program that was called, for the failure.</param>
     /// <param name="ct">Cancellation token of the caller.</param>
     /// <returns>The body text.</returns>
-    /// <exception cref="VirtualminPanelException">The body is longer than the limit or arrives too slowly.</exception>
+    /// <exception cref="VirtualminPanelException">
+    /// The body is longer than the limit, arrives too slowly, or the connection broke while it was read.
+    /// </exception>
     private async Task<string> ReadBodyAsync(
         HttpResponseMessage response,
         VirtualminProgram program,
@@ -279,6 +368,10 @@ internal sealed class VirtualminApiClient : IVirtualminApi
                 VirtualminFailureKind.TimedOut,
                 status,
                 "the answer did not arrive in time");
+        }
+        catch (Exception ex) when (IsTransportFault(ex))
+        {
+            throw TransportFailure(program, ex);
         }
     }
 

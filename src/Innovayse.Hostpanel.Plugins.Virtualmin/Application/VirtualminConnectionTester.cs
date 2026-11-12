@@ -81,7 +81,7 @@ internal sealed class VirtualminConnectionTester
     /// <returns><see langword="true"/> when the test reports the panel as unreachable.</returns>
     private static bool IsUnreachable(Exception ex, CancellationToken ct)
     {
-        return ex is VirtualminPanelException or HttpRequestException
+        return (ex is VirtualminPanelException panelFailure && !IsRefusedSignIn(panelFailure))
             || (ex is TaskCanceledException && !ct.IsCancellationRequested);
     }
 }

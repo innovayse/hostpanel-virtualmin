@@ -142,6 +142,28 @@ public sealed class TestConnectionTests
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }
 
+    /// <summary>A connection that breaks in the middle of the body is unreachable, and the test never throws.</summary>
+    [Fact]
+    public async Task TestConnection_ConnectionBreaksInTheMiddleOfTheBody_IsUnreachable()
+    {
+        _harness.Panel.ForcedStream = new ScriptedBodyStream(10, stallAtEnd: false, breakAtEnd: true);
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>An address that answers from another host is unreachable, not a panel.</summary>
+    [Fact]
+    public async Task TestConnection_AnswerFromAnotherHost_IsUnreachable()
+    {
+        _harness.Panel.AnswerFromAddress = new Uri("https://other.example.test/virtual-server/remote.cgi");
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
     /// <summary>
     /// A server with no user, no password or an impossible port is not configured, and the panel is not called.
     /// </summary>

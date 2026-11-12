@@ -77,7 +77,7 @@ public sealed class CreateAccountTests
     public async Task CreateAccount_AnswerLost_RetryFindsTheAccount()
     {
         _harness.Panel.LoseNextWriteAnswer = true;
-        await Assert.ThrowsAsync<HttpRequestException>(
+        await Assert.ThrowsAsync<VirtualminPanelException>(
             () => _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None));
 
         var retry = await _harness.Plugin.CreateAccountAsync(_harness.Create(), CancellationToken.None);
