@@ -32,7 +32,8 @@ internal static class VirtualminDomainReader
             Figure(entry.First(VirtualminFields.QuotaUsedBytes), ByteUnit, allowZero: true),
             Figure(entry.First(VirtualminFields.QuotaBlocks), QuotaBlockBytes, allowZero: false),
             Figure(entry.First(VirtualminFields.BandwidthByteUsage), ByteUnit, allowZero: true),
-            Figure(entry.First(VirtualminFields.BandwidthByteLimit), ByteUnit, allowZero: false));
+            Figure(entry.First(VirtualminFields.BandwidthByteLimit), ByteUnit, allowZero: false),
+            entry.First(VirtualminFields.Username));
     }
 
     /// <summary>Tells whether a flag-like label is on: it has a value and the value is not a refusal word.</summary>

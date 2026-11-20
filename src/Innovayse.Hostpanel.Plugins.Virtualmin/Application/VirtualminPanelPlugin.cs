@@ -1,5 +1,7 @@
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -12,7 +14,7 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 /// reached only through the host's <see cref="IPanelTransport"/>. The server's <c>Username</c> and <c>ApiToken</c> are
 /// the panel user and its password, and its <c>Port</c> is the web interface port (10000 when empty).
 /// </summary>
-public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "virtualmin";
@@ -22,6 +24,9 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
 
     /// <summary>The operations that only read the panel.</summary>
     private readonly VirtualminAccountReader _reader;
+
+    /// <summary>The operations that show a client how to enter the panel.</summary>
+    private readonly VirtualminAccountLogins _logins;
 
     /// <summary>The connection test.</summary>
     private readonly VirtualminConnectionTester _tester;
@@ -58,6 +63,7 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
         var directory = new VirtualminDirectory(api);
         _writer = new VirtualminAccountWriter(api, directory);
         _reader = new VirtualminAccountReader(directory, timeProvider);
+        _logins = new VirtualminAccountLogins(api, directory);
         _tester = new VirtualminConnectionTester(
             directory,
             loggerFactory.CreateLogger<VirtualminConnectionTester>());
@@ -101,13 +107,21 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Always <c>NotSupported</c>. The remote API signs in as the panel's administrator and has no call that starts a
-    /// session for another user, and the plugin does not hold the account owner's password, so a link that signs the
-    /// client in cannot be issued. The client signs in on the control panel address with the account's own password.
+    /// Asks the panel's <c>create-login-link</c> program for a link that signs a browser in as the owner of the
+    /// account. A link is passed on only when it leads to the panel the plugin itself reached; anything else the panel
+    /// prints is refused.
     /// </remarks>
     public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
-        return Task.FromResult(PanelSsoResult.NotSupported());
+        return _logins.CreateSsoLinkAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return _logins.GetLoginDetailsAsync(context, ct);
     }
 
     /// <inheritdoc/>

@@ -75,8 +75,8 @@ public sealed class VirtualminCommandsTests
     [Fact]
     public void ListCalls_AnyLookup_AskForDetailsAndNarrowTheList()
     {
-        Assert.NotNull(Argument(VirtualminCommands.ListTopLevelDomains(), "multiline"));
-        Assert.NotNull(Argument(VirtualminCommands.ListTopLevelDomains(), "toplevel"));
+        Assert.NotNull(Argument(VirtualminCommands.FindDomain("example.test"), "multiline"));
+        Assert.NotNull(Argument(VirtualminCommands.FindDomainsOfUser("exampleuser"), "toplevel"));
         Assert.Equal("example.test", Argument(VirtualminCommands.FindDomain("example.test"), "domain")?.Value);
         Assert.Equal("exampleuser", Argument(VirtualminCommands.FindDomainsOfUser("exampleuser"), "user")?.Value);
         Assert.NotNull(Argument(VirtualminCommands.FindDomainsOfUser("exampleuser"), "toplevel"));
@@ -130,5 +130,49 @@ public sealed class VirtualminCommandsTests
     public void DisableDomain_ReasonOfOnlyControlCharacters_IsLeftOut()
     {
         Assert.Null(Argument(VirtualminCommands.DisableDomain("example.test", "\n\t"), "why"));
+    }
+
+    /// <summary>The names call asks for names only and only for top-level servers, with no details.</summary>
+    [Fact]
+    public void ListTopLevelNames_AsksForNamesOnly()
+    {
+        var command = VirtualminCommands.ListTopLevelNames();
+
+        Assert.Equal(VirtualminProgram.ListDomains, command.Program);
+        Assert.NotNull(Argument(command, "name-only"));
+        Assert.NotNull(Argument(command, "toplevel"));
+        Assert.Null(Argument(command, "multiline"));
+    }
+
+    /// <summary>A call for several servers repeats the domain argument once for each, in order, with details.</summary>
+    [Fact]
+    public void FindDomains_SeveralNames_RepeatsTheDomainArgument()
+    {
+        var command = VirtualminCommands.FindDomains(["a.test", "b.test"]);
+
+        Assert.NotNull(Argument(command, "multiline"));
+        Assert.Equal(
+            new[] { "a.test", "b.test" },
+            command.Parameters.Where(parameter => parameter.Name == "domain").Select(parameter => parameter.Value));
+    }
+
+    /// <summary>The login link call names the domain and nothing else.</summary>
+    [Fact]
+    public void CreateLoginLink_NamesTheDomain()
+    {
+        var command = VirtualminCommands.CreateLoginLink("example.test");
+
+        Assert.Equal(VirtualminProgram.CreateLoginLink, command.Program);
+        Assert.Equal("example.test", Assert.Single(command.Parameters).Value);
+    }
+
+    /// <summary>The info call asks for the host section only.</summary>
+    [Fact]
+    public void PanelInfo_AsksForTheHostSection()
+    {
+        var command = VirtualminCommands.PanelInfo();
+
+        Assert.Equal(VirtualminProgram.Info, command.Program);
+        Assert.Equal("host", Argument(command, "search")?.Value);
     }
 }

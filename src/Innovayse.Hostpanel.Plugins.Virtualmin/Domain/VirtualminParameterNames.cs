@@ -38,4 +38,10 @@ internal static class VirtualminParameterNames
 
     /// <summary>Limits a list to servers that are not sub-servers of another.</summary>
     public const string TopLevel = "toplevel";
+
+    /// <summary>Asks a list program for the names only, one to a line.</summary>
+    public const string NameOnly = "name-only";
+
+    /// <summary>Limits the answer of the info program to one section.</summary>
+    public const string Search = "search";
 }

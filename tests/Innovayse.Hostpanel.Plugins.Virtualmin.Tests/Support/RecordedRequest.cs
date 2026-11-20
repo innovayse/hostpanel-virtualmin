@@ -10,7 +10,8 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 /// <param name="Authorization">
 /// The whole <c>Authorization</c> header, or <see langword="null"/> when there was none.
 /// </param>
-/// <param name="Form">The form fields of the body, names and values decoded.</param>
+/// <param name="Form">The form fields of the body, names and values decoded; of a repeated name the last value.</param>
+/// <param name="Fields">Every form field of the body in the order sent, a repeated name included.</param>
 internal sealed record RecordedRequest(
     HttpMethod Method,
     string Scheme,
@@ -19,7 +20,8 @@ internal sealed record RecordedRequest(
     string Path,
     string Query,
     string? Authorization,
-    IReadOnlyDictionary<string, string> Form)
+    IReadOnlyDictionary<string, string> Form,
+    IReadOnlyList<KeyValuePair<string, string>> Fields)
 {
     /// <summary>Gets the program the request asked the panel to run; empty when the request names none.</summary>
     public string Program => Form.TryGetValue("program", out var program) ? program : string.Empty;

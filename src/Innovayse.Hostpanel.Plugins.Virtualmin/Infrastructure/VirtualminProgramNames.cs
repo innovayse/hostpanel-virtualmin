@@ -20,6 +20,8 @@ internal static class VirtualminProgramNames
             VirtualminProgram.ModifyDomain => "modify-domain",
             VirtualminProgram.ListDomains => "list-domains",
             VirtualminProgram.ListPlans => "list-plans",
+            VirtualminProgram.CreateLoginLink => "create-login-link",
+            VirtualminProgram.Info => "info",
             _ => throw new ArgumentOutOfRangeException(nameof(program), program, "The program has no wire name."),
         };
     }

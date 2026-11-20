@@ -9,14 +9,23 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// <param name="Entries">
 /// The entries a list call returned; empty for any other call and for a list with no match.
 /// </param>
-internal sealed record VirtualminReply(bool Succeeded, string? Error, IReadOnlyList<VirtualminEntry> Entries)
+/// <param name="Output">
+/// The text a call that prints plain text answered with (a list of names, a login link, the panel's facts), or
+/// <see langword="null"/> when the answer carries none.
+/// </param>
+internal sealed record VirtualminReply(
+    bool Succeeded,
+    string? Error,
+    IReadOnlyList<VirtualminEntry> Entries,
+    string? Output = null)
 {
     /// <summary>Builds the answer for a call the panel carried out.</summary>
     /// <param name="entries">The entries the call returned.</param>
+    /// <param name="output">The text the call printed, or <see langword="null"/> when it printed none.</param>
     /// <returns>A succeeded reply.</returns>
-    public static VirtualminReply Success(IReadOnlyList<VirtualminEntry> entries)
+    public static VirtualminReply Success(IReadOnlyList<VirtualminEntry> entries, string? output = null)
     {
-        return new VirtualminReply(true, null, entries);
+        return new VirtualminReply(true, null, entries, output);
     }
 
     /// <summary>Builds the answer for a call the panel refused.</summary>

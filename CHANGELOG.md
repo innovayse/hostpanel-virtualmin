@@ -6,6 +6,35 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- Single sign on: the plugin asks the panel's `create-login-link` program for a link that signs a browser in as the
+  owner of the account, and passes the link on only when it leads to the panel it reached itself. It was answered as not
+  supported before, on the belief that the remote API had no such call.
+- Login details: the plugin implements `IProvisioningPanelLoginPlugin` and declares the `provisioningPanelLogin`
+  capability. The client is shown the owner's user name, the domain, the server's address and the panel's sign-in
+  address.
+- The connection test reports the panel's version, read from the `host` section of the `info` program. A panel without
+  that program is still connected, with no version.
+
+### Changed
+
+- A names-only listing whose answer has no `output` member is raised as a malformed answer. It was read as a panel with
+  no accounts, so the connection test and the account listing reported nothing instead of a broken answer.
+- The account listing is paged. It reads the names of every top-level server (a small answer) and then the details of
+  one page of 100 by domain name, and the cursor is the last name of the page. A server whose full listing passed 16 MB
+  could not be listed or tested before. The connection test counts accounts from the names alone.
+- The plugin is built on `Hostpanel.Sdk` 3.10.0, because the login details contract came with 3.9.0.
+- `minHostVersion` is 0.7.0 (it was 0.4.0). The plugin calls `IPanelTransport.CreateClient(PanelServerConnection)`,
+  which needs SDK 3.7.0 and so a host of 0.5.0 or later, and it declares a capability only a host of 0.7.0 accepts. A
+  test pins the value.
+- The README now states which labels and programs were checked against the panel's source and documentation, which
+  panel user the plugin expects and why a limited user is not supported yet, and keeps only what is still unverified on a
+  live server.
+
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed

@@ -9,14 +9,14 @@ host create, suspend, change and remove hosting accounts on servers that run the
 panel's remote API. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package and reaches the panel only through the host's `IPanelTransport`.
 
-- Plugin id: `virtualmin`, type `Provisioning`, capability `provisioningPanel`, server module `virtualmin`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `virtualmin`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module `virtualmin`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
 ## What it does
 
-The plugin implements `IProvisioningPanelPlugin`. An account is a top-level virtual server; its reference is the domain name.
+The plugin implements `IProvisioningPanelPlugin` and `IProvisioningPanelLoginPlugin`. An account is a top-level virtual server; its reference is the domain name.
 
 | Host operation | Remote API program | Notes |
 |---|---|---|
@@ -26,10 +26,11 @@ The plugin implements `IProvisioningPanelPlugin`. An account is a top-level virt
 | Terminate | `delete-domain` | A server that is already gone is answered as already applied, never as not found. |
 | Change package | `modify-domain` with the plan | The new plan's limits are applied. An account already on the plan is a success without a call. |
 | Change password | `modify-domain` with the password | Sets the owner's password. |
-| Single sign on | none | Always answered as not supported, see below. |
+| Single sign on | `create-login-link` | Returns the link the panel prints for the account's domain, when it leads to the panel the plugin reached itself. See below. |
+| Login details | `list-domains` | The owner's user name, the domain, the server's address and the panel's sign-in address. No password: the panel never reveals one. |
 | Usage | `list-domains` (multi-line) | Disk used and quota, traffic used and quota, in bytes. A figure the panel does not state or states as unlimited is absent. |
-| Test connection | `list-domains` | Connects and counts the top-level accounts. Wrong credentials, an unreachable address and missing settings are different answers. |
-| List accounts | `list-domains` (multi-line) | One page with every top-level account: reference, domain, status, plan and the panel's login address. |
+| Test connection | `list-domains` (names only), `info` | Connects, counts the top-level accounts from their names, and reads the panel's version from the `host` section of `info` (no version when the panel has no such program). Wrong credentials, an unreachable address and missing settings are different answers. |
+| List accounts | `list-domains` (names only, then multi-line) | Pages of 100 top-level accounts by domain name: reference, domain, status, plan and the panel's login address. The cursor is the last domain name of the page. Each page reads the names of every server (a small answer) and then the details of its own 100, so no answer grows with the server. |
 
 Every call is a form POST to `/virtual-server/remote.cgi` with HTTP basic authentication and `json=1`, so no argument and no
 password is ever in an address. The plugin reads each account before it changes it, which is what makes a repeat after a lost
@@ -50,12 +51,36 @@ The plugin has no settings of its own. The server record in Hostpanel supplies e
 
 ## Single sign on
 
-The remote API signs in as the panel's administrator and has no call that starts a session for another user, and the plugin
-does not hold the account owner's password. A link that signs the client in therefore cannot be issued honestly, so
-`CreateSsoLinkAsync` answers `NotSupported` and the host falls back to its login address (the account's `ControlPanelUrl`,
-which is the panel's login page).
+The panel's own `create-login-link` program (`virtualmin create-login-link --domain name`, in the panel's API program
+list) prints a URL that signs a browser in as the owner of a virtual server. The plugin runs it as the panel's
+administrator for the account's domain and passes the printed link on only when it leads to the panel the plugin reached
+itself: the same scheme, host and port as the server record, no user info. A path the panel prints without a host is
+joined to the panel's address. Any other text, a link to another host, or a refused call is answered as a refusal for
+another reason, and the host falls back to its login address (the account's `ControlPanelUrl`). The link is never written
+to a log. The panel's documentation does not say how long a link lives or whether it works once, so the plugin treats it
+as a secret and keeps no copy. Needs a Virtualmin that has the program (an older one answers a refusal).
+
+## Login details
+
+The details the host shows a client are read from the panel: the owner's user name (the `Username` line of the domain's
+listing), the domain, the server's address as the host holds it, and the panel's sign-in address. The password is
+always absent, because the panel never reveals one. An account whose listing states no user name is refused rather than
+shown with a made-up one.
+
+## The panel user
+
+The server's **Username** and **API token** are a panel user and its password, sent with HTTP basic authentication to
+`/virtual-server/remote.cgi`. Virtualmin's documentation limits the remote API to the master administrator, because it can
+do almost anything in the panel; this plugin therefore expects the master administrator, or a user the panel treats as one,
+and needs these programs: `list-domains`, `list-plans`, `create-domain`, `modify-domain`, `disable-domain`,
+`enable-domain`, `delete-domain`, `create-login-link` and `info`. A user without the right to run remote commands is
+answered `access denied` by every operation. Forum reports say a Webmin user restricted to the Virtualmin module can call the
+API; that is not in the documentation and has not been tested here, so a limited user is not supported yet. Keep the
+password for this user for the plugin alone and rotate it when staff change.
 
 ## Install
+
+Needs Hostpanel 0.7.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login details capability (SDK 3.9.0), which the first host that reads it, 0.7.0, accepts.
 
 1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
@@ -135,9 +160,9 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
 - A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan.
 - A plan name is matched exactly first. Only when no plan has exactly that name does a name that differs in case match, and
   only if exactly one plan fits; a name that fits several plans is answered as an unknown package.
-- The panel answers a listing in one response, and the plugin reads at most 16 MB of it. A declared length over that is refused
-  before a byte is read, and a body that stops arriving is cut off after 60 seconds. A server with so many accounts that the
-  whole list passes that size cannot be listed or connection-tested, and the call fails instead of returning a partial list.
+- An answer is read up to 16 MB. A declared length over that is refused before a byte is read, and a body that stops
+  arriving is cut off after 60 seconds. The listing no longer depends on that size: it reads names only and then the
+  details of one page of 100, so a server of any size can be listed and connection-tested.
 - A transport fault (the panel cannot be reached, or the connection breaks before the answer is complete) is wrapped in a
   failure of its own kind without its detail: the fault's text and inner exception are dropped, and the log holds only the
   program and the fault's type. An operation then throws so the host retries, and the connection test answers unreachable.
@@ -154,18 +179,28 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
 
 ## Assumptions still to verify on a server
 
-- `create-domain` accepts `limits-from-plan`, `default-features`, `plan`, `email` and `desc`, and `modify-domain` accepts
-  `apply-plan` (all present in the sources above); the words of the recognised refusals (`Domain/VirtualminRefusals.cs`) are
-  matched by keyword and have not been seen on a live server.
+Checked against the panel's source (`list-domains.pl`, public `virtualmin-gpl` repository) and documentation: the labels
+`Username`, `Plan`, `Disabled`, `Server block quota` (`Unlimited` when empty), `Server byte quota used`,
+`Bandwidth byte limit` (`Unlimited` when empty), and `Bandwidth byte usage`; the `--name-only`, `--toplevel` and repeated
+`--domain` arguments of `list-domains`; the `create-login-link --domain` program; the `info` program and its `host`
+section with a `virtualmin version` line. Still not seen on a live server:
+
+- The words of the recognised refusals (`Domain/VirtualminRefusals.cs`) are matched by keyword. A refusal that a domain
+  already exists is recognised by the words `virtual server` and `already exists` together; a text with only
+  `already exists` is an unknown refusal, because it could be about a mail alias or a user.
+- The remote program refuses a user without the permission by answering HTTP 200, the status word `error` and the
+  sentence `You are not allowed to run remote commands` (`Domain/VirtualminRefusals.cs`). The wording is from the panel's
+  language file; another text under `error` is treated as an answer that is not the remote API's.
+- The disk quota in `server_block_quota` is counted in the panel's home quota block size (`quota_bsize("home")` in the
+  source), which the plugin takes as 1 KB, the usual size. The listing does not state it. A panel with another block size
+  reports a wrong disk quota; the used disk space is in bytes and is exact.
 - The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
-- The connection test reports no panel version: the plugin does not read one.
-- The disk quota in `server_block_quota` is counted in 1 KB blocks. That unit is taken from the panel's documentation and has
-  not been seen on a live server; if the panel answers the home block size too, the figure should be scaled by it instead.
-- The remote program refuses a user without the permission by answering HTTP 200, the status word `error` and the sentence
-  `You are not allowed to run remote commands` (`Domain/VirtualminRefusals.cs`). The wording is from the panel's language file
-  and has not been seen on a live server; another text under `error` is treated as an answer that is not the remote API's.
-- A refusal that a domain already exists is recognised by the words `virtual server` and `already exists` together; a text with
-  only `already exists` is an unknown refusal, because it could be about a mail alias or a user.
+- The JSON form of a program that prints plain text (`--name-only`, `create-login-link`, `info`) carries the text in an
+  `output` member. A panel that answers it another way, with no `output` member, is treated as an answer that is not the remote
+  API's: the connection test reports the panel as unreachable instead of as one with no accounts, and no link is made. A panel
+  with no accounts still prints an empty `output`.
+- The password and user name rules in `Domain/VirtualminDomainRules.cs` are the plugin's own and stricter than a plain
+  Unix name; the panel's own limits (a minimum password length, a template's name rules) are not read from the panel.
 
 ## Brand assets
 

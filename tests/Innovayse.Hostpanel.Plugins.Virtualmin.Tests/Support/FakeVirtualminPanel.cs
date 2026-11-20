@@ -106,6 +106,18 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// </summary>
     public string? RefuseWritesWith { get; set; }
 
+    /// <summary>
+    /// Gets or sets the Virtualmin version the info program reports, or <see langword="null"/> for a panel that has no
+    /// info program.
+    /// </summary>
+    public string? PanelVersion { get; set; } = "7.9.0.pro-1";
+
+    /// <summary>
+    /// Gets or sets the text the login link program prints, or <see langword="null"/> to print a link to the panel
+    /// itself.
+    /// </summary>
+    public string? LoginLinkOutput { get; set; }
+
     /// <summary>Gets the accounts the panel holds.</summary>
     public IReadOnlyCollection<FakeAccount> Accounts => _accounts.Values;
 
@@ -208,7 +220,7 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
 
         var program = recorded.Program;
         var isWrite = WritePrograms.Contains(program);
-        var json = isWrite && RefuseWritesWith is not null ? Failure(RefuseWritesWith) : Handle(program, recorded.Form);
+        var json = isWrite && RefuseWritesWith is not null ? Failure(RefuseWritesWith) : Handle(program, recorded);
         if (isWrite && LoseNextWriteAnswer)
         {
             LoseNextWriteAnswer = false;
@@ -226,12 +238,14 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     {
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct);
         var form = new Dictionary<string, string>();
+        var fields = new List<KeyValuePair<string, string>>();
         foreach (var pair in body.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = pair.Split('=', 2);
             var name = Uri.UnescapeDataString(parts[0].Replace('+', ' '));
             var value = parts.Length > 1 ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
             form[name] = value;
+            fields.Add(new KeyValuePair<string, string>(name, value));
         }
 
         var uri = request.RequestUri!;
@@ -243,7 +257,8 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             uri.AbsolutePath,
             uri.Query,
             request.Headers.Authorization?.ToString(),
-            form);
+            form,
+            fields);
     }
 
     /// <summary>Builds an HTTP response with a JSON body.</summary>
@@ -284,13 +299,21 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// The list entries to include, an empty list included as the panel answers it, or <see langword="null"/> for a
     /// call that lists nothing.
     /// </param>
+    /// <param name="output">
+    /// The text the program printed besides its data, or <see langword="null"/> for a call that prints none.
+    /// </param>
     /// <returns>The JSON text.</returns>
-    private static string Success(IReadOnlyList<object>? data = null)
+    private static string Success(IReadOnlyList<object>? data = null, string? output = null)
     {
         var body = new Dictionary<string, object?> { ["status"] = "success" };
         if (data is not null)
         {
             body["data"] = data;
+        }
+
+        if (output is not null)
+        {
+            body["output"] = output;
         }
 
         return JsonSerializer.Serialize(body);
@@ -346,21 +369,40 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
 
     /// <summary>Runs one program against the accounts.</summary>
     /// <param name="program">The wire name of the program.</param>
-    /// <param name="form">The form fields of the request.</param>
+    /// <param name="request">The request, with its form fields.</param>
     /// <returns>The JSON answer.</returns>
-    private string Handle(string program, IReadOnlyDictionary<string, string> form)
+    private string Handle(string program, RecordedRequest request)
     {
+        var form = request.Form;
         return program switch
         {
-            "list-domains" => ListDomains(form),
+            "list-domains" => ListDomains(request),
             "list-plans" => ListPlans(),
             "create-domain" => CreateDomain(form),
             "disable-domain" => SetDisabled(form, disabled: true),
             "enable-domain" => SetDisabled(form, disabled: false),
             "delete-domain" => DeleteDomain(form),
             "modify-domain" => ModifyDomain(form),
+            "create-login-link" => CreateLoginLink(request),
+            "info" when PanelVersion is not null => Success(output: "host name: panel.example.test\nvirtualmin version: "
+                + PanelVersion + "\nwebmin version: 2.105\n"),
             _ => Failure("Unknown program " + program),
         };
+    }
+
+    /// <summary>Answers a request for a login link: the panel's own address, or the text a test set.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The JSON answer.</returns>
+    private string CreateLoginLink(RecordedRequest request)
+    {
+        var domain = request.Form["domain"];
+        if (!_accounts.ContainsKey(domain))
+        {
+            return Failure("Virtual server " + domain + " does not exist");
+        }
+
+        return Success(output: LoginLinkOutput
+            ?? $"{request.Scheme}://{request.Host}:{request.Port}/session_login.cgi?login={domain}&once=1\n");
     }
 
     /// <summary>
@@ -385,18 +427,22 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// failure with the panel's own sentence (<c>get_domains_by_names_users</c>), while an unfiltered listing of
     /// nothing is an empty list.
     /// </summary>
-    /// <param name="form">The form fields of the request.</param>
-    /// <returns>The JSON answer.</returns>
-    private string ListDomains(IReadOnlyDictionary<string, string> form)
+    /// <param name="request">The request, with its form fields; the domain field may repeat.</param>
+    /// <returns>The JSON answer: the entries, or the names alone when the request asks for names only.</returns>
+    private string ListDomains(RecordedRequest request)
     {
+        var form = request.Form;
         IEnumerable<FakeAccount> matches = _accounts.Values;
-        if (form.TryGetValue("domain", out var domain))
+        var domains = request.Fields.Where(field => field.Key == "domain").Select(field => field.Value).ToList();
+        var missing = domains.FirstOrDefault(domain => !_accounts.ContainsKey(domain));
+        if (missing is not null)
         {
-            matches = matches.Where(account => account.Domain == domain);
-            if (!matches.Any())
-            {
-                return Failure("Virtual server " + domain + " does not exist");
-            }
+            return Failure("Virtual server " + missing + " does not exist");
+        }
+
+        if (domains.Count > 0)
+        {
+            matches = matches.Where(account => domains.Contains(account.Domain));
         }
 
         if (form.TryGetValue("user", out var user))
@@ -406,6 +452,11 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             {
                 return Failure("No top-level domain owned by " + user + " exists");
             }
+        }
+
+        if (form.ContainsKey("name-only"))
+        {
+            return Success(output: string.Concat(matches.Select(account => account.Domain + "\n")));
         }
 
         return Success(matches.Select(account => Entry(account.Domain, Describe(account))).ToList());

@@ -36,7 +36,7 @@ public sealed class ListAccountsTests
         Assert.Equal(PanelAccountStatus.Suspended, second.Status);
     }
 
-    /// <summary>The panel answers everything at once, so the only page has no next cursor.</summary>
+    /// <summary>A panel with fewer accounts than a page has one page and no next cursor.</summary>
     [Fact]
     public async Task ListAccounts_FirstPage_HasNoNextCursor()
     {
@@ -50,21 +50,6 @@ public sealed class ListAccountsTests
         Assert.Single(page.Accounts);
     }
 
-    /// <summary>A stale cursor gets an empty last page, never the accounts a second time.</summary>
-    [Fact]
-    public async Task ListAccounts_WithACursor_ReturnsAnEmptyLastPage()
-    {
-        _harness.Panel.AddAccount("a.test", "usera");
-
-        var context = new PanelListAccountsContext(_harness.Server, "2");
-
-        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
-
-        Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
-        Assert.Empty(page.Accounts);
-        Assert.Null(page.NextCursor);
-    }
-
     /// <summary>A panel with no accounts lists an empty page.</summary>
     [Fact]
     public async Task ListAccounts_EmptyPanel_ListsNothing()
@@ -75,5 +60,85 @@ public sealed class ListAccountsTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
         Assert.Empty(page.Accounts);
+    }
+
+    /// <summary>A cursor that is not a domain name is not one the plugin returned, so it is refused.</summary>
+    /// <param name="cursor">The cursor.</param>
+    [Theory]
+    [InlineData("2")]
+    [InlineData("not a domain")]
+    public async Task ListAccounts_CursorIsNotADomainName_IsRefused(string cursor)
+    {
+        _harness.Panel.AddAccount("a.test", "usera");
+        var context = new PanelListAccountsContext(_harness.Server, cursor);
+
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, page.Outcome);
+        Assert.Empty(_harness.Panel.Requests);
+    }
+
+    /// <summary>
+    /// A server with more accounts than a page is listed in pages: every account once, in order, and no answer holds
+    /// the details of more than a page.
+    /// </summary>
+    [Fact]
+    public async Task ListAccounts_MoreThanAPage_ListsEveryAccountOnceInPages()
+    {
+        const int total = 250;
+        for (var number = 1; number <= total; number++)
+        {
+            _harness.Panel.AddAccount($"d{number:000}.test", $"user{number:000}");
+        }
+
+        var accounts = await ProvisioningContract.AssertListAccountsIsCompleteAsync(
+            _harness.Plugin,
+            _harness.Server,
+            5,
+            CancellationToken.None);
+
+        Assert.Equal(total, accounts.Count);
+        var references = accounts.Select(account => account.ProvisioningRef).ToList();
+        Assert.Equal(references.Order(StringComparer.Ordinal), references);
+        var detailCalls = _harness.Panel.Requests
+            .Where(request => request.Program == "list-domains" && request.Form.ContainsKey("multiline"))
+            .ToList();
+        Assert.Equal(3, detailCalls.Count);
+        Assert.All(detailCalls, call => Assert.InRange(call.Fields.Count(f => f.Key == "domain"), 1, 100));
+    }
+
+    /// <summary>The next cursor of a full page is its last domain name, and the page after it starts above that name.</summary>
+    [Fact]
+    public async Task ListAccounts_FullPage_NamesItsLastDomainAsTheCursor()
+    {
+        for (var number = 1; number <= 101; number++)
+        {
+            _harness.Panel.AddAccount($"d{number:000}.test", $"user{number:000}");
+        }
+
+        var first = await _harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(_harness.Server, null),
+            CancellationToken.None);
+        var second = await _harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(_harness.Server, first.NextCursor),
+            CancellationToken.None);
+
+        Assert.Equal(100, first.Accounts.Count);
+        Assert.Equal("d100.test", first.NextCursor);
+        Assert.Equal("d101.test", Assert.Single(second.Accounts).ProvisioningRef);
+        Assert.Null(second.NextCursor);
+    }
+
+    /// <summary>The names are listed with a names-only call, never with the details of every server.</summary>
+    [Fact]
+    public async Task ListAccounts_AnyPage_NeverAsksForTheDetailsOfEveryServer()
+    {
+        _harness.Panel.AddAccount("a.test", "usera");
+
+        await _harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(_harness.Server, null), CancellationToken.None);
+
+        Assert.DoesNotContain(
+            _harness.Panel.Requests,
+            request => request.Form.ContainsKey("multiline") && !request.Form.ContainsKey("domain"));
     }
 }

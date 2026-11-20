@@ -14,6 +14,7 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// <param name="BandwidthLimitBytes">
 /// The traffic quota in bytes, or <see langword="null"/> when unlimited or not reported.
 /// </param>
+/// <param name="OwnerName">The owner's Unix user name, or <see langword="null"/> when the panel does not say.</param>
 internal sealed record VirtualminDomain(
     string Name,
     string? PlanName,
@@ -21,4 +22,5 @@ internal sealed record VirtualminDomain(
     long? DiskUsedBytes,
     long? DiskLimitBytes,
     long? BandwidthUsedBytes,
-    long? BandwidthLimitBytes);
+    long? BandwidthLimitBytes,
+    string? OwnerName = null);

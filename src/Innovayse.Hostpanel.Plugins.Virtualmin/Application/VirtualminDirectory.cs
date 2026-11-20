@@ -69,19 +69,55 @@ internal sealed class VirtualminDirectory
     }
 
     /// <summary>
-    /// Lists every top-level server the panel holds. The panel answers the whole list in one response.
+    /// Lists the names of every top-level server the panel holds. The answer is names only, so it stays small however
+    /// many servers the panel holds.
     /// </summary>
     /// <param name="endpoint">The panel to ask.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The servers, in the order the panel lists them.</returns>
+    /// <returns>The names in ordinal order.</returns>
+    /// <exception cref="VirtualminPanelException">
+    /// The panel refused the read, or answered something that is not a list of domain names.
+    /// </exception>
+    public async Task<IReadOnlyList<string>> ListDomainNamesAsync(VirtualminEndpoint endpoint, CancellationToken ct)
+    {
+        var command = VirtualminCommands.ListTopLevelNames();
+        var reply = await _api.SendAsync(endpoint, command, ct);
+        EnsureRead(reply, command);
+        return VirtualminDomainNames.Read(reply.Output)
+            ?? throw new VirtualminPanelException(
+                command.Program,
+                VirtualminFailureKind.MalformedAnswer,
+                null,
+                "the answer is not a list of domain names");
+    }
+
+    /// <summary>Reads the details of several servers in one call.</summary>
+    /// <param name="endpoint">The panel to ask.</param>
+    /// <param name="domains">The normalised domain names; the caller bounds how many.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The servers the panel listed, in the order it lists them.</returns>
     /// <exception cref="VirtualminPanelException">The panel refused the read.</exception>
-    public async Task<IReadOnlyList<VirtualminDomain>> ListDomainsAsync(
+    public async Task<IReadOnlyList<VirtualminDomain>> FindDomainsAsync(
         VirtualminEndpoint endpoint,
+        IReadOnlyList<string> domains,
         CancellationToken ct)
     {
-        var command = VirtualminCommands.ListTopLevelDomains();
+        var command = VirtualminCommands.FindDomains(domains);
         var reply = await _api.SendAsync(endpoint, command, ct);
         return EntriesOf(reply, command).Select(VirtualminDomainReader.Read).ToList();
+    }
+
+    /// <summary>Reads the panel's version.</summary>
+    /// <param name="endpoint">The panel to ask.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The version; null when the panel has no such program or states no version, which is not a failure: the version
+    /// is a courtesy.
+    /// </returns>
+    public async Task<string?> ReadPanelVersionAsync(VirtualminEndpoint endpoint, CancellationToken ct)
+    {
+        var reply = await _api.SendAsync(endpoint, VirtualminCommands.PanelInfo(), ct);
+        return reply.Succeeded ? VirtualminPanelVersion.Read(reply.Output) : null;
     }
 
     /// <summary>
@@ -128,6 +164,18 @@ internal sealed class VirtualminDirectory
     /// </exception>
     private static IReadOnlyList<VirtualminEntry> EntriesOf(VirtualminReply reply, VirtualminCommand command)
     {
+        EnsureRead(reply, command);
+        return reply.Entries;
+    }
+
+    /// <summary>Fails when the panel refused a read.</summary>
+    /// <param name="reply">The panel's answer.</param>
+    /// <param name="command">The read it answers.</param>
+    /// <exception cref="VirtualminPanelException">
+    /// The answer is a failure, so nothing can be said about what the panel holds.
+    /// </exception>
+    private static void EnsureRead(VirtualminReply reply, VirtualminCommand command)
+    {
         if (!reply.Succeeded)
         {
             throw new VirtualminPanelException(
@@ -136,7 +184,5 @@ internal sealed class VirtualminDirectory
                 null,
                 "the panel refused a read");
         }
-
-        return reply.Entries;
     }
 }

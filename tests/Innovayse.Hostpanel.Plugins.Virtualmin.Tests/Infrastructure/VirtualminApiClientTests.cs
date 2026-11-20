@@ -48,7 +48,7 @@ public sealed class VirtualminApiClientTests
     [Fact]
     public async Task SendAsync_AnyCall_PostsAFormWithBasicAuthenticationAndNoQuery()
     {
-        await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None);
+        await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelNames(), CancellationToken.None);
 
         var request = Assert.Single(_panel.Requests);
         var credentials = FakeVirtualminPanel.AdminUser + ":" + FakeVirtualminPanel.AdminPassword;
@@ -62,7 +62,7 @@ public sealed class VirtualminApiClientTests
         Assert.Equal("Basic " + expectedCredentials, request.Authorization);
         Assert.Equal("list-domains", request.Form["program"]);
         Assert.Equal("1", request.Form["json"]);
-        Assert.Equal(string.Empty, request.Form["multiline"]);
+        Assert.Equal(string.Empty, request.Form["name-only"]);
         Assert.Equal(string.Empty, request.Form["toplevel"]);
     }
 
@@ -109,7 +109,7 @@ public sealed class VirtualminApiClientTests
     [Fact]
     public async Task SendAsync_ListOfNothing_ReturnsNoEntries()
     {
-        var command = VirtualminCommands.ListTopLevelDomains();
+        var command = VirtualminCommands.ListTopLevelNames();
 
         var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
@@ -123,7 +123,7 @@ public sealed class VirtualminApiClientTests
     {
         _panel.ForcedBody = """{"status":"success"}""";
 
-        var command = VirtualminCommands.ListTopLevelDomains();
+        var command = VirtualminCommands.ListTopLevelNames();
 
         var reply = await Client().SendAsync(_endpoint, command, CancellationToken.None);
 
@@ -251,7 +251,7 @@ public sealed class VirtualminApiClientTests
         _panel.ForcedBody = body;
 
         var thrown = await Assert.ThrowsAsync<VirtualminPanelException>(
-            () => Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelDomains(), CancellationToken.None));
+            () => Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelNames(), CancellationToken.None));
 
         Assert.Equal(VirtualminFailureKind.MalformedAnswer, thrown.Kind);
     }
@@ -566,5 +566,29 @@ public sealed class VirtualminApiClientTests
     private VirtualminApiClient Client()
     {
         return new VirtualminApiClient(_transport, _clock, _logs.CreateLogger<VirtualminApiClient>());
+    }
+
+    /// <summary>The text a plain-text program prints is carried in the reply, with no entries.</summary>
+    [Fact]
+    public async Task SendAsync_AnswerWithOutput_ReturnsTheText()
+    {
+        _panel.ForcedBody = """{"status":"success","output":"a.test\nb.test\n"}""";
+
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelNames(), CancellationToken.None);
+
+        Assert.True(reply.Succeeded);
+        Assert.Equal("a.test\nb.test\n", reply.Output);
+        Assert.Empty(reply.Entries);
+    }
+
+    /// <summary>An answer that prints nothing has no output.</summary>
+    [Fact]
+    public async Task SendAsync_AnswerWithoutOutput_HasNoText()
+    {
+        _panel.ForcedBody = """{"status":"success"}""";
+
+        var reply = await Client().SendAsync(_endpoint, VirtualminCommands.ListTopLevelNames(), CancellationToken.None);
+
+        Assert.Null(reply.Output);
     }
 }
