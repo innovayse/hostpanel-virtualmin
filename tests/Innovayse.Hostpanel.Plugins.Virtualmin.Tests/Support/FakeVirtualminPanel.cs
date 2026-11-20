@@ -299,6 +299,9 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// The list entries to include, an empty list included as the panel answers it, or <see langword="null"/> for a
     /// call that lists nothing.
     /// </param>
+    /// <param name="output">
+    /// The text the program printed besides its data, or <see langword="null"/> for a call that prints none.
+    /// </param>
     /// <returns>The JSON text.</returns>
     private static string Success(IReadOnlyList<object>? data = null, string? output = null)
     {
