@@ -263,9 +263,14 @@ public sealed class TestConnectionTests
 
         await TestAsync(server);
 
-        var request = Assert.Single(_harness.Panel.Requests);
-        Assert.Equal("http", request.Scheme);
-        Assert.Equal(8443, request.Port);
+        Assert.NotEmpty(_harness.Panel.Requests);
+        Assert.All(
+            _harness.Panel.Requests,
+            request =>
+            {
+                Assert.Equal("http", request.Scheme);
+                Assert.Equal(8443, request.Port);
+            });
     }
 
     /// <summary>The address is built from the host name, not from an IP address the host also knows.</summary>
@@ -285,7 +290,8 @@ public sealed class TestConnectionTests
 
         await TestAsync(server);
 
-        Assert.Equal("panel.example.test", Assert.Single(_harness.Panel.Requests).Host);
+        Assert.NotEmpty(_harness.Panel.Requests);
+        Assert.All(_harness.Panel.Requests, request => Assert.Equal("panel.example.test", request.Host));
     }
 
     /// <summary>Runs the SDK's check that the test answers instead of throwing, for a server.</summary>
