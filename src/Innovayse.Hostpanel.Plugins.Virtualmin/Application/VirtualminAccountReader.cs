@@ -7,6 +7,12 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 /// <summary>The operations that only read the panel: resource usage and the listing of accounts.</summary>
 internal sealed class VirtualminAccountReader
 {
+    /// <summary>
+    /// How many accounts one page of the listing holds. The details of a page are read in one call, so this bounds the
+    /// size of that answer as well as what the host reconciles at once.
+    /// </summary>
+    public const int ListPageSize = 100;
+
     /// <summary>Reads the panel's accounts and plans.</summary>
     private readonly VirtualminDirectory _directory;
 
@@ -35,11 +41,10 @@ internal sealed class VirtualminAccountReader
     }
 
     /// <summary>
-    /// Lists the accounts the panel holds. The panel answers them all at once, so there is one page and no cursor.
+    /// Lists the accounts the panel holds, one page at a time. The names of every server are read first (a small
+    /// answer however many there are), then the details of one page of them, so no answer grows with the server.
     /// </summary>
-    /// <param name="context">
-    /// The server and the cursor; a cursor can only be a stale one, because no page ever names a next one.
-    /// </param>
+    /// <param name="context">The server and the cursor: the last domain name of the previous page.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The page or a refusal.</returns>
     public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
@@ -81,21 +86,36 @@ internal sealed class VirtualminAccountReader
 
     /// <summary>The listing, after the access check.</summary>
     /// <param name="endpoint">The panel to list.</param>
-    /// <param name="cursor">The cursor of the request; any value means every account was already returned.</param>
+    /// <param name="cursor">
+    /// The last domain name of the previous page, or <see langword="null"/> for the first page.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The only page, or an empty last page for a cursor.</returns>
+    /// <returns>
+    /// The page of the accounts that sort after the cursor, with the last name as the next cursor when more follow; a
+    /// refusal for a cursor that is not a domain name, which the plugin never returned.
+    /// </returns>
     private async Task<PanelAccountListResult> ListOnAsync(
         VirtualminEndpoint endpoint,
         string? cursor,
         CancellationToken ct)
     {
-        if (cursor is not null)
+        var after = string.Empty;
+        if (cursor is not null && !VirtualminDomainRules.TryNormalizeDomain(cursor, out after))
+        {
+            return PanelAccountListResult.Refused(PanelRefusalReason.Other);
+        }
+
+        var names = (await _directory.ListDomainNamesAsync(endpoint, ct))
+            .Where(name => string.CompareOrdinal(name, after) > 0)
+            .ToList();
+        var page = names.Take(ListPageSize).ToList();
+        if (page.Count == 0)
         {
             return PanelAccountListResult.Page([], null);
         }
 
-        var domains = await _directory.ListDomainsAsync(endpoint, ct);
-        var accounts = domains
+        var accounts = (await _directory.FindDomainsAsync(endpoint, page, ct))
+            .OrderBy(domain => domain.Name, StringComparer.Ordinal)
             .Select(domain => new PanelAccount(
                 domain.Name,
                 domain.Name,
@@ -103,6 +123,6 @@ internal sealed class VirtualminAccountReader
                 domain.PlanName,
                 endpoint.ControlPanelUrl))
             .ToList();
-        return PanelAccountListResult.Page(accounts, null);
+        return PanelAccountListResult.Page(accounts, names.Count > page.Count ? page[^1] : null);
     }
 }

@@ -11,6 +11,9 @@ public sealed class TestConnectionTests
     /// <summary>The real plugin over the fake panel.</summary>
     private readonly PluginHarness _harness = new();
 
+    /// <summary>The programs a connection test may run: the account count and the panel version.</summary>
+    private static readonly string[] ConnectionTestPrograms = ["list-domains", "info"];
+
     /// <summary>
     /// With the right credentials the test connects and counts the top-level accounts; it changes nothing.
     /// </summary>
@@ -24,7 +27,34 @@ public sealed class TestConnectionTests
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Equal(2, result.AccountCount);
-        Assert.All(_harness.Panel.Requests, request => Assert.Equal("list-domains", request.Program));
+        Assert.All(_harness.Panel.Requests, request => Assert.Contains(request.Program, ConnectionTestPrograms));
+        Assert.Equal(1, _harness.Panel.CallsTo("list-domains"));
+    }
+
+    /// <summary>The test reports the version the panel states, and counts accounts from a names-only listing.</summary>
+    [Fact]
+    public async Task TestConnection_PanelStatesAVersion_ReportsItAndAsksForNamesOnly()
+    {
+        _harness.Panel.AddAccount("a.test", "usera");
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal("7.9.0.pro-1", result.Version);
+        var listing = Assert.Single(_harness.Panel.Requests, request => request.Program == "list-domains");
+        Assert.True(listing.Form.ContainsKey("name-only"));
+        Assert.False(listing.Form.ContainsKey("multiline"));
+    }
+
+    /// <summary>A panel with no info program is still connected, with no version.</summary>
+    [Fact]
+    public async Task TestConnection_PanelWithoutTheInfoProgram_ConnectsWithNoVersion()
+    {
+        _harness.Panel.PanelVersion = null;
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Null(result.Version);
     }
 
     /// <summary>A panel with no accounts connects with a count of zero.</summary>
@@ -35,6 +65,20 @@ public sealed class TestConnectionTests
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Equal(0, result.AccountCount);
+    }
+
+    /// <summary>
+    /// An answer that carries no output member is not a list of names, so it is not read as a panel with no accounts.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_AnswerWithoutOutput_IsNotReadAsZeroAccounts()
+    {
+        _harness.Panel.ForcedBody = """{"status":"success"}""";
+
+        var result = await TestAsync(_harness.Server);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        Assert.Null(result.AccountCount);
     }
 
     /// <summary>A wrong password is an authentication failure.</summary>

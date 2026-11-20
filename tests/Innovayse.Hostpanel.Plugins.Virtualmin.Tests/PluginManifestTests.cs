@@ -39,14 +39,18 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel capability, and the plugin class implements the interface that promise means.
+    /// The manifest promises the panel and login capabilities, and the plugin class implements the interfaces those
+    /// promises mean.
     /// </summary>
     [Fact]
-    public void Manifest_Capabilities_DeclareTheProvisioningPanelCapability()
+    public void Manifest_Capabilities_DeclareThePanelAndLoginCapabilities()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.ProvisioningPanel }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[] { PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin },
+            manifest.Capabilities.ToArray());
+        Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
     }
 
@@ -187,5 +191,18 @@ public sealed class PluginManifestTests
     private static PluginManifest Load()
     {
         return JsonSerializer.Deserialize<PluginManifest>(PluginRepository.ManifestText(), Options)!;
+    }
+
+    /// <summary>
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login capability (SDK
+    /// 3.9.0), so it needs a host that reads both: 0.7.0, the first host release that knows the capability. An older
+    /// host would throw a missing method error or refuse the manifest.
+    /// </summary>
+    [Fact]
+    public void Manifest_MinHostVersion_IsTheFirstHostThatReadsTheDeclaredCapabilities()
+    {
+        var manifest = Load();
+
+        Assert.Equal("0.7.0", manifest.MinHostVersion);
     }
 }

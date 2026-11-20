@@ -7,16 +7,49 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// </summary>
 internal static class VirtualminCommands
 {
-    /// <summary>Lists every top-level virtual server with its details.</summary>
-    /// <returns>The call.</returns>
-    public static VirtualminCommand ListTopLevelDomains()
+    /// <summary>The section of the info program that holds the panel's version.</summary>
+    private const string HostSection = "host";
+
+    /// <summary>Lists the names of every top-level virtual server, and nothing else about them.</summary>
+    /// <returns>The call. The answer is small however many servers the panel holds, so it is the way to count them and to
+    /// page through them.</returns>
+    public static VirtualminCommand ListTopLevelNames()
     {
         return new VirtualminCommand(
             VirtualminProgram.ListDomains,
             [
-                VirtualminParameter.Flag(VirtualminParameterNames.Multiline),
+                VirtualminParameter.Flag(VirtualminParameterNames.NameOnly),
                 VirtualminParameter.Flag(VirtualminParameterNames.TopLevel),
             ]);
+    }
+
+    /// <summary>Lists several virtual servers by their domain names, with their details.</summary>
+    /// <param name="domains">The domain names; the argument is repeated once for each.</param>
+    /// <returns>The call.</returns>
+    public static VirtualminCommand FindDomains(IReadOnlyList<string> domains)
+    {
+        var parameters = new List<VirtualminParameter> { VirtualminParameter.Flag(VirtualminParameterNames.Multiline) };
+        parameters.AddRange(domains.Select(domain => VirtualminParameter.Text(VirtualminParameterNames.Domain, domain)));
+        return new VirtualminCommand(VirtualminProgram.ListDomains, parameters);
+    }
+
+    /// <summary>Makes a link that signs a browser in as the owner of a virtual server.</summary>
+    /// <param name="domain">The domain name.</param>
+    /// <returns>The call.</returns>
+    public static VirtualminCommand CreateLoginLink(string domain)
+    {
+        return new VirtualminCommand(
+            VirtualminProgram.CreateLoginLink,
+            [VirtualminParameter.Text(VirtualminParameterNames.Domain, domain)]);
+    }
+
+    /// <summary>Asks for the facts about the panel's host, among them the panel's version.</summary>
+    /// <returns>The call.</returns>
+    public static VirtualminCommand PanelInfo()
+    {
+        return new VirtualminCommand(
+            VirtualminProgram.Info,
+            [VirtualminParameter.Text(VirtualminParameterNames.Search, HostSection)]);
     }
 
     /// <summary>Lists one virtual server by its domain name.</summary>

@@ -288,7 +288,7 @@ internal sealed class VirtualminApiClient : IVirtualminApi
             var entries = (wire.Data ?? [])
                 .Select(entry => ToEntry(entry, command, status))
                 .ToList();
-            return VirtualminReply.Success(entries);
+            return VirtualminReply.Success(entries, wire.Output);
         }
 
         if (string.Equals(wire.Status, FailureStatus, StringComparison.OrdinalIgnoreCase))

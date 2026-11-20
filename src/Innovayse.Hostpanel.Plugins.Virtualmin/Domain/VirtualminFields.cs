@@ -36,4 +36,7 @@ internal static class VirtualminFields
     /// The name of a plan; a plan listing names each entry by the plan's id (printed as <c>Name</c>).
     /// </summary>
     public const string PlanEntryName = "name";
+
+    /// <summary>The owner's Unix user name, the one the owner signs in with (printed as <c>Username</c>).</summary>
+    public const string Username = "username";
 }

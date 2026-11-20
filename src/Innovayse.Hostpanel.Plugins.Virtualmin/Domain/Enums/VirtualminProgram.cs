@@ -25,4 +25,10 @@ internal enum VirtualminProgram
 
     /// <summary>Lists the plans (packages) the panel offers.</summary>
     ListPlans = 7,
+
+    /// <summary>Makes a link that signs a browser in as the owner of a virtual server.</summary>
+    CreateLoginLink = 8,
+
+    /// <summary>Reports facts about the panel and the machine it runs on, among them its version.</summary>
+    Info = 9,
 }

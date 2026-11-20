@@ -27,11 +27,15 @@ internal sealed class VirtualminConnectionTester
         _logger = logger;
     }
 
-    /// <summary>Signs in with the saved credentials and counts the accounts. Changes nothing on the panel.</summary>
+    /// <summary>
+    /// Signs in with the saved credentials, counts the accounts and reads the panel's version. Changes nothing on the
+    /// panel.
+    /// </summary>
     /// <param name="context">The server to test.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// Connected with the account count (the panel reports no version this plugin reads), or why it did not connect.
+    /// Connected with the account count and the panel's version (none when the panel does not state one), or why it did
+    /// not connect.
     /// </returns>
     public async Task<PanelConnectionTestResult> TestAsync(PanelTestConnectionContext context, CancellationToken ct)
     {
@@ -43,8 +47,9 @@ internal sealed class VirtualminConnectionTester
 
         try
         {
-            var domains = await _directory.ListDomainsAsync(endpoint, ct);
-            return PanelConnectionTestResult.Connected(null, domains.Count);
+            var names = await _directory.ListDomainNamesAsync(endpoint, ct);
+            var version = await _directory.ReadPanelVersionAsync(endpoint, ct);
+            return PanelConnectionTestResult.Connected(version, names.Count);
         }
         catch (VirtualminPanelException ex) when (IsRefusedSignIn(ex))
         {
