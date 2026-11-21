@@ -9,14 +9,14 @@ host create, suspend, change and remove hosting accounts on servers that run the
 panel's remote API. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package and reaches the panel only through the host's `IPanelTransport`.
 
-- Plugin id: `virtualmin`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module `virtualmin`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `virtualmin`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`, server module `virtualmin`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
 ## What it does
 
-The plugin implements `IProvisioningPanelPlugin` and `IProvisioningPanelLoginPlugin`. An account is a top-level virtual server; its reference is the domain name.
+The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin` and `IProvisioningPanelPackagesPlugin`. An account is a top-level virtual server; its reference is the domain name. Only the ordinary account level is served: a request for a reseller is refused as another reason, and no user account is created or listed in its place.
 
 | Host operation | Remote API program | Notes |
 |---|---|---|
@@ -28,7 +28,8 @@ The plugin implements `IProvisioningPanelPlugin` and `IProvisioningPanelLoginPlu
 | Change password | `modify-domain` with the password | Sets the owner's password. |
 | Single sign on | `create-login-link` | Returns the link the panel prints for the account's domain, when it leads to the panel the plugin reached itself. See below. |
 | Login details | `list-domains` | The owner's user name, the domain, the server's address and the panel's sign-in address. No password: the panel never reveals one. |
-| Usage | `list-domains` (multi-line) | Disk used and quota, traffic used and quota, in bytes. A figure the panel does not state or states as unlimited is absent. |
+| Usage | `list-domains` (multi-line) | Disk used and quota, traffic used and quota, in bytes, and the mailbox, database and sub-server limits (the sub-servers limit counts sub-servers and aliases together). A figure the panel does not state, states as unlimited or states as zero is absent. The counts in use and the inode quota are not in the listing and are never reported. |
+| List packages | `list-plans` (multi-line) | The plans the panel offers, one package per plan name, with the disk quota (in bytes, from 1 KB blocks) and the mailbox, database and sub-server limits the plan states. The traffic limit is never reported, because the plan listing states no unit for it. |
 | Test connection | `list-domains` (names only), `info` | Connects, counts the top-level accounts from their names, and reads the panel's version from the `host` section of `info` (no version when the panel has no such program). Wrong credentials, an unreachable address and missing settings are different answers. |
 | List accounts | `list-domains` (names only, then multi-line) | Pages of 100 top-level accounts by domain name: reference, domain, status, plan and the panel's login address. The cursor is the last domain name of the page. Each page reads the names of every server (a small answer) and then the details of its own 100, so no answer grows with the server. |
 
@@ -58,7 +59,7 @@ itself: the same scheme, host and port as the server record, no user info. A pat
 joined to the panel's address. Any other text, a link to another host, or a refused call is answered as a refusal for
 another reason, and the host falls back to its login address (the account's `ControlPanelUrl`). The link is never written
 to a log. The panel's documentation does not say how long a link lives or whether it works once, so the plugin treats it
-as a secret and keeps no copy. Needs a Virtualmin that has the program (an older one answers a refusal).
+as a secret and keeps no copy. A deep link target the host passes is ignored and the landing link is returned, because a one time link is never extended with a path. Needs a Virtualmin that has the program (an older one answers a refusal).
 
 ## Login details
 
@@ -80,7 +81,7 @@ password for this user for the plugin alone and rotate it when staff change.
 
 ## Install
 
-Needs Hostpanel 0.7.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login details capability (SDK 3.9.0), which the first host that reads it, 0.7.0, accepts.
+Needs Hostpanel 0.8.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0), declares the login details capability (SDK 3.9.0), and builds the server address and lists packages with SDK 3.11.0, which the first host on that SDK, 0.8.0, reads.
 
 1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
@@ -140,8 +141,10 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
   description with a control character is never sent.
 - The JSON form of a multi-line listing names each block by its first line and lower-cases each printed label, replacing spaces
   with underscores. The plugin reads `plan`, `disabled`, `server_block_quota`, `server_byte_quota_used`, `bandwidth_byte_limit`
-  and `bandwidth_byte_usage` of a server and `name` of a plan (`Domain/VirtualminFields.cs`). A plan listing names each block by
-  the plan's id. The disk quota is counted in quota blocks, taken as 1 KB (`Domain/VirtualminDomainReader.cs`); a figure that
+  and `bandwidth_byte_usage` of a server, the limits `maximum_mailboxes`, `maximum_databases` and `maximum_sub-servers` of a
+  server, and `name`, `server_block_quota`, `maximum_mailbox`, `maximum_dbs` and `maximum_doms` of a plan
+  (`Domain/VirtualminFields.cs`; a plan prints each limit as `Maximum` and the limit kind of `list-plans.pl`). A plan listing names each block by
+  the plan's id. The disk quota is counted in quota blocks, taken as 1 KB (`Domain/VirtualminFigures.cs`); a figure that
   overflows once scaled is dropped.
 - `list-domains --domain x` and `--user x` do not answer an empty list for a name the panel does not hold: they fail with
   `Virtual server x does not exist` and `No top-level domain owned by x exists`. The plugin recognises exactly those two
@@ -199,6 +202,9 @@ section with a `virtualmin version` line. Still not seen on a live server:
   `output` member. A panel that answers it another way, with no `output` member, is treated as an answer that is not the remote
   API's: the connection test reports the panel as unreachable instead of as one with no accounts, and no link is made. A panel
   with no accounts still prints an empty `output`.
+- The limit labels are read from the panel's source and not seen on a live server: `maximum_mailboxes`, `maximum_databases`
+  and `maximum_sub-servers` in `list-domains`, and `maximum_mailbox`, `maximum_dbs` and `maximum_doms` in `list-plans`. A
+  limit of `0` or the words `Cannot create` is reported as no limit (an unknown figure), the same as `Unlimited`.
 - The password and user name rules in `Domain/VirtualminDomainRules.cs` are the plugin's own and stricter than a plain
   Unix name; the panel's own limits (a minimum password length, a template's name rules) are not read from the panel.
 

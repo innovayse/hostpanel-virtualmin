@@ -1,25 +1,11 @@
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Tests.Domain;
 
 /// <summary>Reading a listing entry into a domain: the labels, the units and the words of the listing.</summary>
 public sealed class VirtualminDomainReaderTests
 {
-    /// <summary>Builds an entry from label and value pairs.</summary>
-    /// <param name="name">The entry's name.</param>
-    /// <param name="values">The labelled values.</param>
-    /// <returns>The entry.</returns>
-    private static VirtualminEntry EntryOf(string name, params (string Label, string Value)[] values)
-    {
-        var map = new Dictionary<string, IReadOnlyList<string>>();
-        foreach (var (label, value) in values)
-        {
-            map[label] = [value];
-        }
-
-        return new VirtualminEntry(name, map);
-    }
-
     /// <summary>
     /// An active server is read with the disk limit scaled from 1 KB blocks to bytes and the other figures kept in
     /// bytes.
@@ -27,7 +13,7 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_ActiveServer_ScalesTheBlockQuotaAndKeepsByteFigures()
     {
-        var entry = EntryOf(
+        var entry = ListingEntries.Of(
             "Example.Test",
             ("plan", "Basic"),
             ("server_block_quota", "1048576"),
@@ -52,7 +38,7 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_UnlimitedQuotas_AreNullAndZeroUsageIsKept()
     {
-        var entry = EntryOf(
+        var entry = ListingEntries.Of(
             "example.test",
             ("server_block_quota", "Unlimited"),
             ("server_byte_quota_used", "0"),
@@ -71,7 +57,7 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_NoFigures_AreAllNull()
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test"));
+        var domain = VirtualminDomainReader.Read(ListingEntries.Of("example.test"));
 
         Assert.Null(domain.PlanName);
         Assert.Null(domain.DiskLimitBytes);
@@ -88,7 +74,7 @@ public sealed class VirtualminDomainReaderTests
     [InlineData("many")]
     public void Read_FigureThatIsNotAWholeNumber_IsNull(string text)
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("bandwidth_byte_usage", text)));
+        var domain = VirtualminDomainReader.Read(ListingEntries.Of("example.test", ("bandwidth_byte_usage", text)));
 
         Assert.Null(domain.BandwidthUsedBytes);
     }
@@ -99,7 +85,7 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_BlockQuotaThatOverflowsInBytes_IsNull()
     {
-        var entry = EntryOf("example.test", ("server_block_quota", long.MaxValue.ToString()));
+        var entry = ListingEntries.Of("example.test", ("server_block_quota", long.MaxValue.ToString()));
 
         var domain = VirtualminDomainReader.Read(entry);
 
@@ -110,11 +96,11 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_LargestBlockQuotaThatFits_IsExact()
     {
-        var blocks = long.MaxValue / VirtualminDomainReader.QuotaBlockBytes;
+        var blocks = long.MaxValue / VirtualminFigures.QuotaBlockBytes;
 
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("server_block_quota", blocks.ToString())));
+        var domain = VirtualminDomainReader.Read(ListingEntries.Of("example.test", ("server_block_quota", blocks.ToString())));
 
-        Assert.Equal(blocks * VirtualminDomainReader.QuotaBlockBytes, domain.DiskLimitBytes);
+        Assert.Equal(blocks * VirtualminFigures.QuotaBlockBytes, domain.DiskLimitBytes);
     }
 
     /// <summary>A disabled label with any value but a refusal word means the server is disabled.</summary>
@@ -130,7 +116,7 @@ public sealed class VirtualminDomainReaderTests
     [InlineData("", false)]
     public void Read_DisabledLabel_DecidesTheStatus(string value, bool expected)
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("disabled", value)));
+        var domain = VirtualminDomainReader.Read(ListingEntries.Of("example.test", ("disabled", value)));
 
         Assert.Equal(expected, domain.IsDisabled);
     }
@@ -139,9 +125,63 @@ public sealed class VirtualminDomainReaderTests
     [Fact]
     public void Read_LabelsOfAnotherCase_AreFound()
     {
-        var domain = VirtualminDomainReader.Read(EntryOf("example.test", ("PLAN", "Pro"), ("Disabled", "Manually")));
+        var domain = VirtualminDomainReader.Read(ListingEntries.Of("example.test", ("PLAN", "Pro"), ("Disabled", "Manually")));
 
         Assert.Equal("Pro", domain.PlanName);
         Assert.True(domain.IsDisabled);
+    }
+
+    /// <summary>The mailbox, database and sub-server limits are read as counts.</summary>
+    [Fact]
+    public void Read_CountLimits_AreCounts()
+    {
+        var entry = ListingEntries.Of(
+            "example.test",
+            ("maximum_mailboxes", "25"),
+            ("maximum_databases", "5"),
+            ("maximum_sub-servers", "10"));
+
+        var domain = VirtualminDomainReader.Read(entry);
+
+        Assert.Equal(25, domain.MailboxesLimit);
+        Assert.Equal(5, domain.DatabasesLimit);
+        Assert.Equal(10, domain.DomainsLimit);
+    }
+
+    /// <summary>
+    /// A count limit written in words, zero, negative, larger than a count can be or missing is no limit, never a made
+    /// up one.
+    /// </summary>
+    /// <param name="text">The value in the listing.</param>
+    [Theory]
+    [InlineData("Unlimited")]
+    [InlineData("Cannot create")]
+    [InlineData("0")]
+    [InlineData("-3")]
+    [InlineData("2147483648")]
+    [InlineData("")]
+    public void Read_CountLimitThatIsNotACount_IsNull(string text)
+    {
+        var entry = ListingEntries.Of(
+            "example.test",
+            ("maximum_mailboxes", text),
+            ("maximum_databases", text),
+            ("maximum_sub-servers", text));
+
+        var domain = VirtualminDomainReader.Read(entry);
+
+        Assert.Null(domain.MailboxesLimit);
+        Assert.Null(domain.DatabasesLimit);
+        Assert.Null(domain.DomainsLimit);
+    }
+
+    /// <summary>The largest count a limit can hold is read exactly.</summary>
+    [Fact]
+    public void Read_LargestCountLimit_IsExact()
+    {
+        var domain = VirtualminDomainReader.Read(
+            ListingEntries.Of("example.test", ("maximum_mailboxes", int.MaxValue.ToString())));
+
+        Assert.Equal(int.MaxValue, domain.MailboxesLimit);
     }
 }

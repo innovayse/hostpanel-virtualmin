@@ -15,6 +15,11 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 /// The traffic quota in bytes, or <see langword="null"/> when unlimited or not reported.
 /// </param>
 /// <param name="OwnerName">The owner's Unix user name, or <see langword="null"/> when the panel does not say.</param>
+/// <param name="MailboxesLimit">The mailbox limit, or <see langword="null"/> when unlimited or not reported.</param>
+/// <param name="DatabasesLimit">The database limit, or <see langword="null"/> when unlimited or not reported.</param>
+/// <param name="DomainsLimit">
+/// The limit of sub-servers and alias servers together, or <see langword="null"/> when unlimited or not reported.
+/// </param>
 internal sealed record VirtualminDomain(
     string Name,
     string? PlanName,
@@ -23,4 +28,7 @@ internal sealed record VirtualminDomain(
     long? DiskLimitBytes,
     long? BandwidthUsedBytes,
     long? BandwidthLimitBytes,
-    string? OwnerName = null);
+    string? OwnerName = null,
+    int? MailboxesLimit = null,
+    int? DatabasesLimit = null,
+    int? DomainsLimit = null);

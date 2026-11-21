@@ -36,6 +36,12 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// <summary>Gets the plans the panel offers.</summary>
     public List<string> Plans { get; } = ["Basic", "Pro"];
 
+    /// <summary>
+    /// Gets the labelled limits the plan listing prints for a plan, by plan name, in the JSON form of the labels. A plan
+    /// without an entry prints its name only.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, string>> PlanLimits { get; } = new();
+
     /// <summary>Gets every request received, in order.</summary>
     public List<RecordedRequest> Requests { get; } = new();
 
@@ -358,6 +364,9 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             ["server_byte_quota_used"] = [account.QuotaUsedBytes.ToString()],
             ["bandwidth_byte_limit"] = [account.BandwidthLimit == 0 ? "Unlimited" : account.BandwidthLimit.ToString()],
             ["bandwidth_byte_usage"] = [account.BandwidthUsage.ToString()],
+            ["maximum_mailboxes"] = [LimitText(account.MailboxesLimit)],
+            ["maximum_databases"] = [LimitText(account.DatabasesLimit)],
+            ["maximum_sub-servers"] = [LimitText(account.DomainsLimit)],
         };
         if (account.Disabled)
         {
@@ -365,6 +374,14 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         }
 
         return values;
+    }
+
+    /// <summary>Writes a count limit the way the panel prints it.</summary>
+    /// <param name="limit">The limit; zero is unlimited.</param>
+    /// <returns>The number, or the word the panel prints for no limit.</returns>
+    private static string LimitText(int limit)
+    {
+        return limit == 0 ? "Unlimited" : limit.ToString();
     }
 
     /// <summary>Runs one program against the accounts.</summary>
@@ -416,6 +433,14 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         for (var index = 0; index < Plans.Count; index++)
         {
             var values = new Dictionary<string, string[]> { ["name"] = [Plans[index]] };
+            if (PlanLimits.TryGetValue(Plans[index], out var limits))
+            {
+                foreach (var (label, value) in limits)
+                {
+                    values[label] = [value];
+                }
+            }
+
             entries.Add(Entry((index + 1).ToString(), values));
         }
 

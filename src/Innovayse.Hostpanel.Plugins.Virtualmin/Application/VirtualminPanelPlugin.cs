@@ -14,7 +14,7 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 /// reached only through the host's <see cref="IPanelTransport"/>. The server's <c>Username</c> and <c>ApiToken</c> are
 /// the panel user and its password, and its <c>Port</c> is the web interface port (10000 when empty).
 /// </summary>
-public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
+public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "virtualmin";
@@ -134,6 +134,18 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
     public Task<PanelConnectionTestResult> TestConnectionAsync(PanelTestConnectionContext context, CancellationToken ct)
     {
         return _tester.TestAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Reads the panel's plans with <c>list-plans</c>. The disk quota, the mailbox, database and domain limits are
+    /// reported when the plan states them; the traffic and inode limits never are.
+    /// </remarks>
+    public Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        return _reader.ListPackagesAsync(context, ct);
     }
 
     /// <inheritdoc/>

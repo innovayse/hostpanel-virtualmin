@@ -60,6 +60,24 @@ public sealed class SingleSignOnTests
         Assert.Equal("https://panel.example.test:10000/session_login.cgi?once=abc", result.Url);
     }
 
+    /// <summary>
+    /// A deep link target is ignored: the landing link is returned, the same as with no target, and the panel is asked
+    /// the same question. The panel's one time link is never extended with a path.
+    /// </summary>
+    [Fact]
+    public async Task CreateSsoLink_TargetPathGiven_ReturnsTheLandingLinkUnchanged()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+        var context = Context() with { TargetPath = "/mail/index.cgi" };
+
+        var result = await _harness.Plugin.CreateSsoLinkAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal("https://panel.example.test:10000/session_login.cgi?login=example.test&once=1", result.Url);
+        var call = Assert.Single(_harness.Panel.Requests, request => request.Program == "create-login-link");
+        Assert.DoesNotContain(call.Form, field => field.Value.Contains("/mail/index.cgi", StringComparison.Ordinal));
+    }
+
     /// <summary>A link to another host is never passed on to a client.</summary>
     /// <param name="printed">What the panel prints.</param>
     [Theory]
