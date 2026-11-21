@@ -89,6 +89,38 @@ public sealed class CreateAccountTests
     }
 
     /// <summary>
+    /// A reseller is refused with the other reason and the panel is not asked at all, so no user account is created in
+    /// its place.
+    /// </summary>
+    [Fact]
+    public async Task CreateAccount_ResellerLevel_IsRefusedWithoutAnyPanelCall()
+    {
+        var context = _harness.Create() with { Level = PanelAccountLevel.Reseller };
+
+        var result = await _harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Empty(_harness.Panel.Requests);
+        Assert.Empty(_harness.Panel.Accounts);
+    }
+
+    /// <summary>The user level and no level both create the ordinary account.</summary>
+    /// <param name="level">The level of the create, or <see langword="null"/>.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PanelAccountLevel.User)]
+    public async Task CreateAccount_UserLevelOrNone_CreatesTheAccount(PanelAccountLevel? level)
+    {
+        var context = _harness.Create() with { Level = level };
+
+        var result = await _harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Single(_harness.Panel.Accounts);
+    }
+
+    /// <summary>
     /// A user name that already owns the requested domain is the host's own earlier attempt: already applied, with that
     /// domain, and nothing is created.
     /// </summary>

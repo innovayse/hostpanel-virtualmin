@@ -39,18 +39,24 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel and login capabilities, and the plugin class implements the interfaces those
+    /// The manifest promises the panel, login and packages capabilities, and the plugin class implements the interfaces those
     /// promises mean.
     /// </summary>
     [Fact]
-    public void Manifest_Capabilities_DeclareThePanelAndLoginCapabilities()
+    public void Manifest_Capabilities_DeclareThePanelLoginAndPackagesCapabilities()
     {
         var manifest = Load();
 
         Assert.Equal(
-            new[] { PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin },
+            new[]
+            {
+                PluginCapabilities.ProvisioningPanel,
+                PluginCapabilities.ProvisioningPanelLogin,
+                PluginCapabilities.ProvisioningPanelPackages,
+            },
             manifest.Capabilities.ToArray());
         Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
+        Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
     }
 
@@ -194,8 +200,9 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login capability (SDK
-    /// 3.9.0), so it needs a host that reads both: 0.7.0, the first host release that knows the capability. An older
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0), declares the login capability (SDK
+    /// 3.9.0) and builds the address with the shared address helper and lists packages (SDK 3.11.0), so it needs a
+    /// host that reads all of it: 0.8.0, the first host release on SDK 3.11.0. An older
     /// host would throw a missing method error or refuse the manifest.
     /// </summary>
     [Fact]
@@ -203,6 +210,6 @@ public sealed class PluginManifestTests
     {
         var manifest = Load();
 
-        Assert.Equal("0.7.0", manifest.MinHostVersion);
+        Assert.Equal("0.8.0", manifest.MinHostVersion);
     }
 }

@@ -15,7 +15,8 @@ internal static class VirtualminFields
     public const string Disabled = "disabled";
 
     /// <summary>
-    /// The disk quota of a server in quota blocks, or the word <c>Unlimited</c> (printed as <c>Server block quota</c>).
+    /// The disk quota of a server or of a plan in quota blocks, or the word <c>Unlimited</c> (printed as
+    /// <c>Server block quota</c> in both listings).
     /// </summary>
     public const string QuotaBlocks = "server_block_quota";
 
@@ -39,4 +40,41 @@ internal static class VirtualminFields
 
     /// <summary>The owner's Unix user name, the one the owner signs in with (printed as <c>Username</c>).</summary>
     public const string Username = "username";
+
+    /// <summary>
+    /// The mailbox limit of a server, the number of mailboxes its owner may have, or the word <c>Unlimited</c> (printed
+    /// as <c>Maximum mailboxes</c>). Only a top-level server states it.
+    /// </summary>
+    public const string MaximumMailboxes = "maximum_mailboxes";
+
+    /// <summary>
+    /// The database limit of a server, or the word <c>Unlimited</c> (printed as <c>Maximum databases</c>). Only a
+    /// top-level server states it.
+    /// </summary>
+    public const string MaximumDatabases = "maximum_databases";
+
+    /// <summary>
+    /// The limit of sub-servers and alias servers a server's owner may create together, which is the domain limit the
+    /// panel's forms call "sub-servers and aliases"; a number, <c>Unlimited</c> or <c>Cannot create</c> (printed as
+    /// <c>Maximum sub-servers</c>). Only a top-level server states it.
+    /// </summary>
+    public const string MaximumSubServers = "maximum_sub-servers";
+
+    /// <summary>
+    /// The mailbox limit of a plan, or the word <c>Unlimited</c> (printed as <c>Maximum mailbox</c>, the plan's limit
+    /// kind <c>mailbox</c> in <c>list-plans.pl</c>).
+    /// </summary>
+    public const string PlanMaximumMailboxes = "maximum_mailbox";
+
+    /// <summary>
+    /// The database limit of a plan, or the word <c>Unlimited</c> (printed as <c>Maximum dbs</c>, the plan's limit kind
+    /// <c>dbs</c> in <c>list-plans.pl</c>).
+    /// </summary>
+    public const string PlanMaximumDatabases = "maximum_dbs";
+
+    /// <summary>
+    /// The limit of sub-servers and alias servers of a plan together, or the word <c>Unlimited</c> (printed as
+    /// <c>Maximum doms</c>, the plan's limit kind <c>doms</c> in <c>list-plans.pl</c>).
+    /// </summary>
+    public const string PlanMaximumDomains = "maximum_doms";
 }

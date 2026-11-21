@@ -62,6 +62,33 @@ public sealed class ListAccountsTests
         Assert.Empty(page.Accounts);
     }
 
+    /// <summary>A reseller listing is refused with the other reason and the panel is not asked.</summary>
+    [Fact]
+    public async Task ListAccounts_ResellerLevel_IsRefusedWithoutAnyPanelCall()
+    {
+        _harness.Panel.AddAccount("a.test", "usera");
+        var context = new PanelListAccountsContext(_harness.Server, null) { Level = PanelAccountLevel.Reseller };
+
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, page.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, page.Reason);
+        Assert.Empty(_harness.Panel.Requests);
+    }
+
+    /// <summary>The user level lists the accounts as a listing with no level does.</summary>
+    [Fact]
+    public async Task ListAccounts_UserLevel_ListsTheAccounts()
+    {
+        _harness.Panel.AddAccount("a.test", "usera");
+        var context = new PanelListAccountsContext(_harness.Server, null) { Level = PanelAccountLevel.User };
+
+        var page = await _harness.Plugin.ListAccountsAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
+        Assert.Single(page.Accounts);
+    }
+
     /// <summary>A cursor that is not a domain name is not one the plugin returned, so it is refused.</summary>
     /// <param name="cursor">The cursor.</param>
     [Theory]

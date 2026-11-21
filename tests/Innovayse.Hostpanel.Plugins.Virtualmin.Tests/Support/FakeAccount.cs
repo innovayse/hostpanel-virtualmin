@@ -29,4 +29,13 @@ internal sealed class FakeAccount
 
     /// <summary>Gets or sets the traffic used in bytes.</summary>
     public long BandwidthUsage { get; set; }
+
+    /// <summary>Gets or sets the mailbox limit; zero is unlimited.</summary>
+    public int MailboxesLimit { get; set; }
+
+    /// <summary>Gets or sets the database limit; zero is unlimited.</summary>
+    public int DatabasesLimit { get; set; }
+
+    /// <summary>Gets or sets the limit of sub-servers and alias servers together; zero is unlimited.</summary>
+    public int DomainsLimit { get; set; }
 }

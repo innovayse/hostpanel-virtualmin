@@ -198,6 +198,7 @@ public sealed class AccessAndFailureTests
             CancellationToken.None);
         var usage = await plugin.GetUsageAsync(new PanelAccountContext(server, service), CancellationToken.None);
         var list = await plugin.ListAccountsAsync(new PanelListAccountsContext(server, null), CancellationToken.None);
+        var packages = await plugin.ListPackagesAsync(new PanelListPackagesContext(server), CancellationToken.None);
 
         return
         [
@@ -209,6 +210,7 @@ public sealed class AccessAndFailureTests
             password.Reason,
             usage.Reason,
             list.Reason,
+            packages.Reason,
         ];
     }
 }

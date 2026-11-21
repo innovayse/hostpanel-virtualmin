@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
@@ -121,6 +122,29 @@ internal sealed class VirtualminDirectory
     }
 
     /// <summary>
+    /// Reads the plans the panel offers, the one read and parser behind both the plan lookup and the package listing.
+    /// </summary>
+    /// <param name="endpoint">The panel to ask.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// One package per plan name, in the order the panel lists them; a plan that states no name is left out and a name
+    /// the panel lists twice is kept once.
+    /// </returns>
+    /// <exception cref="VirtualminPanelException">The panel refused the read.</exception>
+    public async Task<IReadOnlyList<PanelPackageDetails>> ListPlansAsync(VirtualminEndpoint endpoint, CancellationToken ct)
+    {
+        var command = VirtualminCommands.ListPlans();
+        var reply = await _api.SendAsync(endpoint, command, ct);
+
+        // A plan listing names each entry by the plan's id; the plan's name is a labelled value.
+        return EntriesOf(reply, command)
+            .Select(VirtualminPlanReader.Read)
+            .OfType<PanelPackageDetails>()
+            .DistinctBy(package => package.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
     /// Finds a plan by name, so the name sent to the panel is spelled exactly as the panel spells it. A name that
     /// equals a plan's name exactly is that plan; otherwise a name that differs only in case matches when exactly one
     /// plan fits, so two plans that differ only in case are never confused with each other.
@@ -135,15 +159,7 @@ internal sealed class VirtualminDirectory
     /// <exception cref="VirtualminPanelException">The panel refused the read.</exception>
     public async Task<string?> ResolvePlanAsync(VirtualminEndpoint endpoint, string plan, CancellationToken ct)
     {
-        var command = VirtualminCommands.ListPlans();
-        var reply = await _api.SendAsync(endpoint, command, ct);
-
-        // A plan listing names each entry by the plan's id; the plan's name is a labelled value.
-        var names = EntriesOf(reply, command)
-            .Select(entry => entry.First(VirtualminFields.PlanEntryName))
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        var names = (await ListPlansAsync(endpoint, ct)).Select(package => package.Name).ToList();
         if (names.Contains(plan, StringComparer.Ordinal))
         {
             return plan;

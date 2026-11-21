@@ -6,6 +6,31 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+### Added
+
+- Package listing: the plugin implements `IProvisioningPanelPackagesPlugin` and declares the `provisioningPanelPackages`
+  capability. It reads the panel's `list-plans` program and lists one package per plan name with the disk quota (scaled
+  from 1 KB blocks to bytes) and the mailbox, database and sub-server limits the plan states. The traffic limit is not
+  reported, because the plan listing states no unit for it, and the inode limit is not reported, because the panel has
+  no such figure.
+- Usage: the mailbox, database and sub-server limits of an account are reported with the disk and traffic figures. The
+  counts in use and the inode figures are not in the panel's listing and stay absent.
+
+### Changed
+
+- A reseller is refused instead of being created or listed as an ordinary account. A create or a listing for the
+  reseller level answers refused for another reason and sends nothing to the panel.
+- The server address is built by the shared `PanelServerAddress` helper of the SDK, and the plugin's own port check, host
+  name check and address builder are gone. A host name or a port the helper does not accept still gives no endpoint.
+- The plan listing is read and parsed in one place, which the plan lookup of a create and a package change shares with the
+  package listing. The reading of a figure moved to one shared class used for servers and plans.
+- The plugin is built on `Hostpanel.Sdk` 3.11.0, and `minHostVersion` is 0.8.0, the first host on that SDK. A host on an
+  older SDK has no shared address helper and no package listing.
+- A deep link target in a sign on request is documented as ignored: the landing link is returned and a one time link is
+  never extended with a path. A test pins it.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added

@@ -1,10 +1,11 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 
-/// <summary>The operations that only read the panel: resource usage and the listing of accounts.</summary>
+/// <summary>The operations that only read the panel: resource usage and the listing of accounts and packages.</summary>
 internal sealed class VirtualminAccountReader
 {
     /// <summary>
@@ -51,8 +52,23 @@ internal sealed class VirtualminAccountReader
     {
         return VirtualminAccess.RunAsync(
             context.Server,
-            endpoint => ListOnAsync(endpoint, context.Cursor, ct),
+            endpoint => ListOnAsync(endpoint, context, ct),
             PanelAccountListResult.Refused);
+    }
+
+    /// <summary>Lists the plans the panel offers as packages, with the limits the panel states for them.</summary>
+    /// <param name="context">The server whose plans are wanted.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The packages, one per plan name, or a refusal.</returns>
+    public Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        return VirtualminAccess.RunAsync(
+            context.Server,
+            async endpoint => ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(
+                await _directory.ListPlansAsync(endpoint, ct)),
+            ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused);
     }
 
     /// <summary>The usage read, after the access check.</summary>
@@ -76,31 +92,44 @@ internal sealed class VirtualminAccountReader
             return PanelUsageResult.NotFound();
         }
 
+        // The listing states limits only; the counts in use and the inode quota are not in it, so they stay absent.
         return PanelUsageResult.Read(new PanelUsage(
             found.DiskUsedBytes,
             found.DiskLimitBytes,
             found.BandwidthUsedBytes,
             found.BandwidthLimitBytes,
-            _timeProvider.GetUtcNow()));
+            _timeProvider.GetUtcNow())
+        {
+            MailboxesLimit = found.MailboxesLimit,
+            DatabasesLimit = found.DatabasesLimit,
+            DomainsLimit = found.DomainsLimit,
+        });
     }
 
     /// <summary>The listing, after the access check.</summary>
     /// <param name="endpoint">The panel to list.</param>
-    /// <param name="cursor">
-    /// The last domain name of the previous page, or <see langword="null"/> for the first page.
+    /// <param name="context">
+    /// The listing asked for: its cursor is the last domain name of the previous page, or <see langword="null"/> for
+    /// the first page, and its level is the kind of account wanted.
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The page of the accounts that sort after the cursor, with the last name as the next cursor when more follow; a
-    /// refusal for a cursor that is not a domain name, which the plugin never returned.
+    /// refusal for a reseller level, which the plugin does not serve, and for a cursor that is not a domain name, which
+    /// the plugin never returned.
     /// </returns>
     private async Task<PanelAccountListResult> ListOnAsync(
         VirtualminEndpoint endpoint,
-        string? cursor,
+        PanelListAccountsContext context,
         CancellationToken ct)
     {
+        if (!VirtualminAccountLevels.IsSupported(context.Level))
+        {
+            return PanelAccountListResult.Refused(PanelRefusalReason.Other);
+        }
+
         var after = string.Empty;
-        if (cursor is not null && !VirtualminDomainRules.TryNormalizeDomain(cursor, out after))
+        if (context.Cursor is not null && !VirtualminDomainRules.TryNormalizeDomain(context.Cursor, out after))
         {
             return PanelAccountListResult.Refused(PanelRefusalReason.Other);
         }

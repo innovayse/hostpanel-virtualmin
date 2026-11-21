@@ -33,6 +33,45 @@ public sealed class GetUsageTests
         Assert.Equal(PluginHarness.Now, result.Usage.ReadAt);
     }
 
+    /// <summary>
+    /// The mailbox, database and domain limits are reported; the counts in use and the inode figures are not in the
+    /// listing, so they stay absent.
+    /// </summary>
+    [Fact]
+    public async Task GetUsage_AccountWithCountLimits_ReportsTheLimitsOnly()
+    {
+        var account = _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+        account.MailboxesLimit = 25;
+        account.DatabasesLimit = 5;
+        account.DomainsLimit = 10;
+
+        var result = await _harness.Plugin.GetUsageAsync(_harness.Account(), CancellationToken.None);
+
+        Assert.NotNull(result.Usage);
+        Assert.Equal(25, result.Usage.MailboxesLimit);
+        Assert.Equal(5, result.Usage.DatabasesLimit);
+        Assert.Equal(10, result.Usage.DomainsLimit);
+        Assert.Null(result.Usage.MailboxesUsed);
+        Assert.Null(result.Usage.DatabasesUsed);
+        Assert.Null(result.Usage.DomainsUsed);
+        Assert.Null(result.Usage.InodesUsed);
+        Assert.Null(result.Usage.InodesLimit);
+    }
+
+    /// <summary>An account with unlimited counts reports no count limits.</summary>
+    [Fact]
+    public async Task GetUsage_AccountWithUnlimitedCounts_HasNoCountLimits()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+
+        var result = await _harness.Plugin.GetUsageAsync(_harness.Account(), CancellationToken.None);
+
+        Assert.NotNull(result.Usage);
+        Assert.Null(result.Usage.MailboxesLimit);
+        Assert.Null(result.Usage.DatabasesLimit);
+        Assert.Null(result.Usage.DomainsLimit);
+    }
+
     /// <summary>An account with no quotas reports no limits and keeps its usage.</summary>
     [Fact]
     public async Task GetUsage_UnlimitedAccount_HasNoLimits()

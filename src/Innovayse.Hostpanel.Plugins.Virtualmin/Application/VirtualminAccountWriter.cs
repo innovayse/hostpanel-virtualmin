@@ -248,6 +248,12 @@ internal sealed class VirtualminAccountWriter
         PanelCreateAccountContext context,
         CancellationToken ct)
     {
+        // A reseller is not an account the plugin can create; the contract forbids a user account in its place.
+        if (!VirtualminAccountLevels.IsSupported(context.Level))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
+
         if (!VirtualminDomainRules.IsUsername(context.Username))
         {
             return PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
