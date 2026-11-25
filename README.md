@@ -91,7 +91,7 @@ password for this user for the plugin alone and rotate it when staff change.
 
 ## Install
 
-Needs Hostpanel 0.8.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0), declares the login details capability (SDK 3.9.0), and builds the server address and lists packages with SDK 3.11.0, which the first host on that SDK, 0.8.0, reads.
+Needs Hostpanel 0.9.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0), declares the login details capability (SDK 3.9.0), and builds the server address and lists packages with SDK 3.11.0, which the first host on that SDK, 0.9.0, reads.
 
 1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and

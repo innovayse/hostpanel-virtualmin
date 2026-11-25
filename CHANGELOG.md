@@ -20,6 +20,8 @@ All notable changes to this plugin are documented here. The format follows
   program's own help text in the panel's source. The plugin does not pass `--lifetime`, because the documentation page does
   not list it and an older Virtualmin would refuse it. Whether a link works once is not stated and is listed under the
   assumptions to verify.
+- `minHostVersion` is now 0.9.0. The 1.2.0 entry named 0.8.0, but that host ships Hostpanel.Sdk 3.10.0, and a host refuses a
+  plugin built on a newer SDK than its own, so 0.9.0 is the first host release that can load this plugin.
 
 ## [1.2.0] - 2026-11-21
 
