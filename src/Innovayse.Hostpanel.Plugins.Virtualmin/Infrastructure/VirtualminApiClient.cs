@@ -310,6 +310,16 @@ internal sealed class VirtualminApiClient : IVirtualminApi
                 "the panel does not let this user run remote commands");
         }
 
+        if (string.Equals(wire.Status, ErrorStatus, StringComparison.OrdinalIgnoreCase)
+            && VirtualminRefusals.IsProgramMissing(wire.Error))
+        {
+            throw new VirtualminPanelException(
+                command.Program,
+                VirtualminFailureKind.ProgramMissing,
+                status,
+                "the panel has no such remote program");
+        }
+
         throw Malformed(command, status, "the answer has no known status");
     }
 }

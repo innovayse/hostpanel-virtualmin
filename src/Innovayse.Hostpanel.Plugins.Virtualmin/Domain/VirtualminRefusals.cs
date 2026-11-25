@@ -16,6 +16,15 @@ internal static class VirtualminRefusals
     public const string RemoteCommandsDenied = "You are not allowed to run remote commands";
 
     /// <summary>
+    /// The start of the sentence the remote program prints for a program the panel does not have, as in the panel's own
+    /// language file (<c>remote_eprogram2</c>, "Remote program NAME does not exist").
+    /// </summary>
+    public const string ProgramMissingStart = "Remote program ";
+
+    /// <summary>The end of the sentence the remote program prints for a program the panel does not have.</summary>
+    public const string ProgramMissingEnd = " does not exist";
+
+    /// <summary>
     /// The keywords to look for, strongest first, with the reason they mean. A rule holds when the text contains all of
     /// its keywords; the first rule that holds decides.
     /// </summary>
@@ -38,6 +47,19 @@ internal static class VirtualminRefusals
     public static bool IsRemoteAccessDenied(string? error)
     {
         return error is not null && error.Contains(RemoteCommandsDenied, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Tells whether an error is the remote program's answer for a program the panel does not have, which is what an
+    /// older Virtualmin answers to a program added later.
+    /// </summary>
+    /// <param name="error">The panel's error text, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the text is the unknown program sentence.</returns>
+    public static bool IsProgramMissing(string? error)
+    {
+        return error is not null
+            && error.Contains(ProgramMissingStart, StringComparison.OrdinalIgnoreCase)
+            && error.Contains(ProgramMissingEnd, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

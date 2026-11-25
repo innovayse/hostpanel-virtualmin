@@ -52,14 +52,24 @@ The plugin has no settings of its own. The server record in Hostpanel supplies e
 
 ## Single sign on
 
-The panel's own `create-login-link` program (`virtualmin create-login-link --domain name`, in the panel's API program
-list) prints a URL that signs a browser in as the owner of a virtual server. The plugin runs it as the panel's
+The panel's own `create-login-link` program (`virtualmin create-login-link --domain name`, documented at
+https://www.virtualmin.com/docs/development/api-programs/create-login-link/ and listed in the panel's remote API program list
+at https://www.virtualmin.com/docs/development/remote-api/) prints a URL that signs a browser in as the owner of a virtual
+server. The plugin runs it as the panel's
 administrator for the account's domain and passes the printed link on only when it leads to the panel the plugin reached
 itself: the same scheme, host and port as the server record, no user info. A path the panel prints without a host is
 joined to the panel's address. Any other text, a link to another host, or a refused call is answered as a refusal for
 another reason, and the host falls back to its login address (the account's `ControlPanelUrl`). The link is never written
-to a log. The panel's documentation does not say how long a link lives or whether it works once, so the plugin treats it
-as a secret and keeps no copy. A deep link target the host passes is ignored and the landing link is returned, because a one time link is never extended with a path. Needs a Virtualmin that has the program (an older one answers a refusal).
+to a log. The documentation page does not say how long a link lives or whether it works once. The program's own help text in the
+panel's source (`create-login-link.pl`, public `virtualmin-gpl` repository) says a link lasts one hour by default and that a
+`--lifetime` flag, in seconds, changes that. The plugin does not pass the flag, because the documentation page does not list
+it and an older Virtualmin would refuse it, so a link lives one hour and the plugin cannot shorten it. It treats the link as a
+secret and keeps no copy. A deep link target the host passes is ignored and the landing link is returned, because a one time
+link is never extended with a path.
+
+Needs a Virtualmin that has the program. A panel that answers the remote API's "Remote program NAME does not exist" sentence
+(`remote_eprogram2` in the panel's language file) for it is an older Virtualmin: the plugin answers "not supported", not a
+refusal, and the host shows the login address instead.
 
 ## Login details
 
@@ -198,6 +208,11 @@ section with a `virtualmin version` line. Still not seen on a live server:
   source), which the plugin takes as 1 KB, the usual size. The listing does not state it. A panel with another block size
   reports a wrong disk quota; the used disk space is in bytes and is exact.
 - The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
+- The sentence a panel prints for a program it does not have is `Remote program NAME does not exist`, as in the panel's
+  language file and with the status word `error`, and the first Virtualmin release that has `create-login-link` is not
+  stated in the documentation. Until a live older panel is seen, "not supported" depends on that sentence alone.
+- A login link lives one hour and works for more than one request (the source creates a session for the lifetime and says
+  nothing of a single use); the documentation page states neither.
 - The JSON form of a program that prints plain text (`--name-only`, `create-login-link`, `info`) carries the text in an
   `output` member. A panel that answers it another way, with no `output` member, is treated as an answer that is not the remote
   API's: the connection test reports the panel as unreachable instead of as one with no accounts, and no link is made. A panel

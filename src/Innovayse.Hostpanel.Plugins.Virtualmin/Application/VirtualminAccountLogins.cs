@@ -3,6 +3,8 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 
@@ -31,8 +33,9 @@ internal sealed class VirtualminAccountLogins
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The link; not found for an account the panel does not hold; refused when the panel refuses the call or prints no
-    /// link that leads to itself.
+    /// The link; not found for an account the panel does not hold; not supported when the panel has no
+    /// <c>create-login-link</c> program (an older Virtualmin); refused when the panel refuses the call or prints no link
+    /// that leads to itself.
     /// </returns>
     public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
@@ -63,7 +66,7 @@ internal sealed class VirtualminAccountLogins
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="service">The service whose reference is the account's domain name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The link, not found or refused.</returns>
+    /// <returns>The link, not found, not supported or refused.</returns>
     private async Task<PanelSsoResult> CreateLinkOnAsync(
         VirtualminEndpoint endpoint,
         PanelService service,
@@ -80,7 +83,17 @@ internal sealed class VirtualminAccountLogins
         }
 
         // The panel's own text of a refusal is not read: only a link that leads to the panel itself is passed on.
-        var reply = await _api.SendAsync(endpoint, VirtualminCommands.CreateLoginLink(domain), ct);
+        VirtualminReply reply;
+        try
+        {
+            reply = await _api.SendAsync(endpoint, VirtualminCommands.CreateLoginLink(domain), ct);
+        }
+        catch (VirtualminPanelException ex) when (ex.Kind == VirtualminFailureKind.ProgramMissing)
+        {
+            // A Virtualmin older than the program cannot sign anyone in: the host shows the login address instead.
+            return PanelSsoResult.NotSupported();
+        }
+
         return reply.Succeeded && VirtualminLoginLinks.Read(reply.Output, endpoint.BaseAddress) is { } link
             ? PanelSsoResult.Issued(link.AbsoluteUri)
             : PanelSsoResult.Refused(PanelRefusalReason.Other);

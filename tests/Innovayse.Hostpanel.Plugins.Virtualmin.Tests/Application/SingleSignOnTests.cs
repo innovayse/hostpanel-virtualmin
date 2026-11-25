@@ -121,6 +121,22 @@ public sealed class SingleSignOnTests
         Assert.Empty(_harness.Panel.Requests);
     }
 
+    /// <summary>
+    /// A Virtualmin without the program answers the unknown program sentence: the plugin says the operation is not
+    /// supported, so the host shows the login address instead of a generic refusal.
+    /// </summary>
+    [Fact]
+    public async Task CreateSsoLink_PanelHasNoLoginLinkProgram_IsNotSupported()
+    {
+        _harness.Panel.AddAccount(PluginHarness.Domain, PluginHarness.Username);
+        _harness.Panel.LoginLinkProgramMissing = true;
+
+        var result = await _harness.Plugin.CreateSsoLinkAsync(Context(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Null(result.Url);
+    }
+
     /// <summary>The link is a secret of a kind: it is never written to the plugin's log.</summary>
     [Fact]
     public async Task CreateSsoLink_ExistingAccount_KeepsTheLinkOutOfTheLog()

@@ -62,6 +62,21 @@ public sealed class VirtualminRefusalsTests
         Assert.Equal(expected, VirtualminRefusals.IsRemoteAccessDenied(error));
     }
 
+    /// <summary>Only the unknown program sentence of the remote program is taken for a missing program.</summary>
+    /// <param name="error">The panel's error text.</param>
+    /// <param name="expected">Whether the text is the unknown program sentence.</param>
+    [Theory]
+    [InlineData("Remote program create-login-link does not exist", true)]
+    [InlineData("ERROR: remote program CREATE-LOGIN-LINK DOES NOT EXIST", true)]
+    [InlineData("Virtual server example.test does not exist", false)]
+    [InlineData("Invalid remote program name", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsProgramMissing_AnyText_RecognisesOnlyTheUnknownProgramSentence(string? error, bool expected)
+    {
+        Assert.Equal(expected, VirtualminRefusals.IsProgramMissing(error));
+    }
+
     /// <summary>
     /// A domain the panel echoes back is not the panel's own words: <c>mypassword.com</c> is not a password refusal.
     /// </summary>

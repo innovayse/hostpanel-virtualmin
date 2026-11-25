@@ -43,4 +43,10 @@ internal enum VirtualminFailureKind
     /// The answer did not come from the panel the call was sent to (a redirect to another host), so it is not read.
     /// </summary>
     UnexpectedHost = 10,
+
+    /// <summary>
+    /// The panel's remote API does not have the program that was called (an older Virtualmin): HTTP 200 with the status
+    /// word <c>error</c> and the sentence the remote program prints for an unknown program.
+    /// </summary>
+    ProgramMissing = 11,
 }
