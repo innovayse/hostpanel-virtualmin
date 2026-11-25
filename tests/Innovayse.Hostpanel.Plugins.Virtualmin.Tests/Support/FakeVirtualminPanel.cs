@@ -124,6 +124,12 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// </summary>
     public string? LoginLinkOutput { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value that makes the panel answer the login link program as an older Virtualmin does, with the
+    /// sentence the remote program prints for a program it does not have.
+    /// </summary>
+    public bool LoginLinkProgramMissing { get; set; }
+
     /// <summary>Gets the accounts the panel holds.</summary>
     public IReadOnlyCollection<FakeAccount> Accounts => _accounts.Values;
 
@@ -412,6 +418,15 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// <returns>The JSON answer.</returns>
     private string CreateLoginLink(RecordedRequest request)
     {
+        if (LoginLinkProgramMissing)
+        {
+            return JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["status"] = "error",
+                ["error"] = "Remote program create-login-link does not exist",
+            });
+        }
+
         var domain = request.Form["domain"];
         if (!_accounts.ContainsKey(domain))
         {

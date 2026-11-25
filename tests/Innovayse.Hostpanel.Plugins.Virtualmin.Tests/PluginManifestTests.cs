@@ -202,7 +202,7 @@ public sealed class PluginManifestTests
     /// <summary>
     /// The plugin asks the transport for the client of a server (SDK 3.7.0), declares the login capability (SDK
     /// 3.9.0) and builds the address with the shared address helper and lists packages (SDK 3.11.0), so it needs a
-    /// host that reads all of it: 0.8.0, the first host release on SDK 3.11.0. An older
+    /// host that reads all of it: 0.9.0, the first host release on SDK 3.11.0. An older
     /// host would throw a missing method error or refuse the manifest.
     /// </summary>
     [Fact]
@@ -210,6 +210,6 @@ public sealed class PluginManifestTests
     {
         var manifest = Load();
 
-        Assert.Equal("0.8.0", manifest.MinHostVersion);
+        Assert.Equal("0.9.0", manifest.MinHostVersion);
     }
 }

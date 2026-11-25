@@ -6,6 +6,23 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-11-25
+
+### Fixed
+
+- A Virtualmin that does not have the `create-login-link` program answers the remote API's unknown program sentence. The
+  plugin used to take that for an answer that is not the remote API's and fail the call. It now answers the single sign on
+  with "not supported", so the host shows the login address instead of an error.
+
+### Changed
+
+- The README cites the program's documentation and records the lifetime of the link: one hour by default, from the
+  program's own help text in the panel's source. The plugin does not pass `--lifetime`, because the documentation page does
+  not list it and an older Virtualmin would refuse it. Whether a link works once is not stated and is listed under the
+  assumptions to verify.
+- `minHostVersion` is now 0.9.0. The 1.2.0 entry named 0.8.0, but that host ships Hostpanel.Sdk 3.10.0, and a host refuses a
+  plugin built on a newer SDK than its own, so 0.9.0 is the first host release that can load this plugin.
+
 ## [1.2.0] - 2026-11-21
 
 ### Added
