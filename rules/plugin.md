@@ -45,7 +45,7 @@ compose itself. `Architecture/LayerDependencyTests` enforces this.
 - **Never carry the host's assemblies.** The SDK and the logging packages are referenced with
   `ExcludeAssets="runtime"`: the host already loads them, and a second copy breaks every cast.
   The host also refuses a package holding an assembly it reserves. The package holds exactly
-  the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg` (the icon the manifest names) and the `screenshots/` images before signing.
+  the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png` (the icon the manifest names) and the `screenshots/` images before signing.
 - **Reach the panel through `IPanelTransport` only.** The plugin never creates an `HttpClient`, a handler or a
   socket: the host's address guard, private routes, timeouts and no retry rule apply to the transport alone.
 - **Never log or report a credential, a password, a sign-in link or a panel response body.** The panel's error

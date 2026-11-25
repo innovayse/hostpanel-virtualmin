@@ -121,7 +121,7 @@ src/Innovayse.Hostpanel.Plugins.Virtualmin/
   Application/       VirtualminPanelPlugin (the entry point), the writing and reading operations, Interfaces/IVirtualminApi (the port)
   Infrastructure/    VirtualminApiClient, program names, Dtos/ (the panel's JSON)
   plugin.json        the manifest shipped in the package
-  assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the brand's official square app icon, PNG)
 screenshots/virtualmin-cover.webp   the cover image the marketplace shows (WebP, at most 2 MiB), shipped in the package with the other screenshots
 design/                             the editable SVG source of every image in screenshots/ (not packaged)
 tests/Innovayse.Hostpanel.Plugins.Virtualmin.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -225,10 +225,10 @@ section with a `virtualmin version` line. Still not seen on a live server:
 
 ## Brand assets
 
-Virtualmin and its logo belong to their owner. The logo in `assets/icon.svg` and in the images under `design/` and `screenshots/`
-is the official mark, unaltered, used only to identify the integration; it does not mean the owner endorses this plugin. Source:
-https://github.com/virtualmin/virtualmin-gpl/blob/master/images/brand.svg (the logo file of the panel's own repository; the same
-mark is on https://www.virtualmin.com/). Only a role and a title were added to the icon file.
+Virtualmin and its logo belong to their owner. The plugin icon `assets/icon.png` is the official square app icon of https://www.virtualmin.com/, unaltered. The logo in the
+images under `design/` and `screenshots/` is the official mark, unaltered, from
+https://github.com/virtualmin/virtualmin-gpl/blob/master/images/brand.svg (the logo file of the panel's own repository). Both
+are used only to identify the integration; they do not mean the owner endorses this plugin.
 
 ## Security
 

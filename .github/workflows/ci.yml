@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/virtualmin/
           cp CHANGELOG.md dist/virtualmin/
           mkdir -p dist/virtualmin/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/virtualmin/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/virtualmin/assets/
           mkdir -p dist/virtualmin/screenshots
           cp screenshots/*.webp dist/virtualmin/screenshots/
           count=$(find dist/virtualmin -type f | wc -l)
