@@ -22,6 +22,7 @@ internal static class VirtualminProgramNames
             VirtualminProgram.ListPlans => "list-plans",
             VirtualminProgram.CreateLoginLink => "create-login-link",
             VirtualminProgram.Info => "info",
+            VirtualminProgram.GenerateLetsEncryptCert => "generate-letsencrypt-cert",
             _ => throw new ArgumentOutOfRangeException(nameof(program), program, "The program has no wire name."),
         };
     }

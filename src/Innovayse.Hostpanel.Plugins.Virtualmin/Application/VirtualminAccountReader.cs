@@ -71,6 +71,45 @@ internal sealed class VirtualminAccountReader
             ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused);
     }
 
+    /// <summary>Reads one account by its reference.</summary>
+    /// <param name="context">The server and the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The account, not found or refused.</returns>
+    public Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return VirtualminAccess.RunAsync(
+            context.Server,
+            async endpoint =>
+            {
+                if (!VirtualminDomainRules.TryNormalizeDomain(context.Service.ProvisioningRef, out var domain))
+                {
+                    return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.DomainInvalid);
+                }
+
+                var found = await _directory.FindDomainAsync(endpoint, domain, ct);
+                return found is null
+                    ? ValueResult<PanelAccount, PanelRefusalReason>.NotFound()
+                    : ValueResult<PanelAccount, PanelRefusalReason>.Done(ToAccount(endpoint, found));
+            },
+            ValueResult<PanelAccount, PanelRefusalReason>.Refused);
+    }
+
+    /// <summary>Describes a virtual server as the host's account record, the one shape the listing and the single read share.</summary>
+    /// <param name="endpoint">The panel the server lives on.</param>
+    /// <param name="domain">The server as the panel holds it.</param>
+    /// <returns>The account: reference and domain are the domain name.</returns>
+    private static PanelAccount ToAccount(VirtualminEndpoint endpoint, VirtualminDomain domain)
+    {
+        return new PanelAccount(
+            domain.Name,
+            domain.Name,
+            domain.IsDisabled ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
+            domain.PlanName,
+            endpoint.ControlPanelUrl);
+    }
+
     /// <summary>The usage read, after the access check.</summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="service">The service whose reference is the account's domain name.</param>
@@ -145,12 +184,7 @@ internal sealed class VirtualminAccountReader
 
         var accounts = (await _directory.FindDomainsAsync(endpoint, page, ct))
             .OrderBy(domain => domain.Name, StringComparer.Ordinal)
-            .Select(domain => new PanelAccount(
-                domain.Name,
-                domain.Name,
-                domain.IsDisabled ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
-                domain.PlanName,
-                endpoint.ControlPanelUrl))
+            .Select(domain => ToAccount(endpoint, domain))
             .ToList();
         return PanelAccountListResult.Page(accounts, names.Count > page.Count ? page[^1] : null);
     }

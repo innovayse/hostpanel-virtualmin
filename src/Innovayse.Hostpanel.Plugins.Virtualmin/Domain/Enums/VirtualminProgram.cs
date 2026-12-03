@@ -31,4 +31,7 @@ internal enum VirtualminProgram
 
     /// <summary>Reports facts about the panel and the machine it runs on, among them its version.</summary>
     Info = 9,
+
+    /// <summary>Requests a Let's Encrypt certificate for a virtual server.</summary>
+    GenerateLetsEncryptCert = 10,
 }

@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
+using Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,10 @@ namespace Innovayse.Hostpanel.Plugins.Virtualmin.Application;
 /// reached only through the host's <see cref="IPanelTransport"/>. The server's <c>Username</c> and <c>ApiToken</c> are
 /// the panel user and its password, and its <c>Port</c> is the web interface port (10000 when empty).
 /// </summary>
-public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
+public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvisioningPanelLoginPlugin,
+    IProvisioningPanelPackagesPlugin,
+    IProvisioningPanelAccountPlugin,
+    IProvisioningPanelAccountRulesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "virtualmin";
@@ -146,6 +150,27 @@ public sealed class VirtualminPanelPlugin : ProvisioningProviderBase, IProvision
         CancellationToken ct)
     {
         return _reader.ListPackagesAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return _reader.GetAccountAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The rules are the ones the create applies before it sends anything. No remote program states the panel's own
+    /// name policy, so a name accepted here can still be refused by the panel, which the create answers.
+    /// </remarks>
+    public Task<PanelAccountNamesCheck> CheckAccountNamesAsync(PanelAccountNamesContext context, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(new PanelAccountNamesCheck(
+            context.Username is null || VirtualminDomainRules.IsUsername(context.Username),
+            context.DomainName is null || VirtualminDomainRules.TryNormalizeDomain(context.DomainName, out _)));
     }
 
     /// <inheritdoc/>

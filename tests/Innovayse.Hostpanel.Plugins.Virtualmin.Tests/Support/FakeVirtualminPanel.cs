@@ -28,6 +28,7 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
         "enable-domain",
         "delete-domain",
         "modify-domain",
+        "generate-letsencrypt-cert",
     ];
 
     /// <summary>The accounts by domain name.</summary>
@@ -129,6 +130,15 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
     /// sentence the remote program prints for a program it does not have.
     /// </summary>
     public bool LoginLinkProgramMissing { get; set; }
+
+    /// <summary>Gets the domains a certificate was requested for.</summary>
+    public List<string> CertificateRequests { get; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the panel refuses a certificate request, as it does for a domain that
+    /// does not resolve to the server yet.
+    /// </summary>
+    public bool RefuseCertificates { get; set; }
 
     /// <summary>Gets the accounts the panel holds.</summary>
     public IReadOnlyCollection<FakeAccount> Accounts => _accounts.Values;
@@ -406,6 +416,7 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             "enable-domain" => SetDisabled(form, disabled: false),
             "delete-domain" => DeleteDomain(form),
             "modify-domain" => ModifyDomain(form),
+            "generate-letsencrypt-cert" => GenerateCertificate(form),
             "create-login-link" => CreateLoginLink(request),
             "info" when PanelVersion is not null => Success(output: "host name: panel.example.test\nvirtualmin version: "
                 + PanelVersion + "\nwebmin version: 2.105\n"),
@@ -589,6 +600,16 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             account.Plan = plan;
         }
 
+        if (form.TryGetValue("quota", out var quota))
+        {
+            account.QuotaBlocks = long.Parse(quota);
+        }
+
+        if (form.TryGetValue("bw", out var bandwidth))
+        {
+            account.BandwidthLimit = long.Parse(bandwidth);
+        }
+
         if (form.TryGetValue("pass", out var password))
         {
             if (password.Length < MinPasswordLength)
@@ -599,6 +620,20 @@ internal sealed class FakeVirtualminPanel : HttpMessageHandler
             account.Password = password;
         }
 
+        return Success();
+    }
+
+    /// <summary>Answers a certificate request: recorded, or refused as the panel refuses an unreachable domain.</summary>
+    /// <param name="form">The form fields of the request.</param>
+    /// <returns>The JSON answer.</returns>
+    private string GenerateCertificate(IReadOnlyDictionary<string, string> form)
+    {
+        if (RefuseCertificates)
+        {
+            return Failure("The domain " + form["domain"] + " could not be reached from the Internet");
+        }
+
+        CertificateRequests.Add(form["domain"]);
         return Success();
     }
 }
