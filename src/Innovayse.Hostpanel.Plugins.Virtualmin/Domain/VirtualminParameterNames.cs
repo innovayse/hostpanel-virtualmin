@@ -44,4 +44,16 @@ internal static class VirtualminParameterNames
 
     /// <summary>Limits the answer of the info program to one section.</summary>
     public const string Search = "search";
+
+    /// <summary>The disk quota of a server, in quota blocks.</summary>
+    public const string Quota = "quota";
+
+    /// <summary>The traffic quota of a server, in bytes.</summary>
+    public const string Bandwidth = "bw";
+
+    /// <summary>Renews a certificate automatically as it nears expiry.</summary>
+    public const string Renew = "renew";
+
+    /// <summary>Checks that the domain is reachable from the Internet before a certificate is requested.</summary>
+    public const string CheckFirst = "check-first";
 }

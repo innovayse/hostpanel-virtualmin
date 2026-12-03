@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Built on Hostpanel.Sdk 3.19.0; the minimum host version is now 0.12.0, the first Hostpanel release that ships it, and the manifest names the SDK package version.
+- Product options. A create and a package change read three per product choices the host stores: `diskQuotaMb` and `bandwidthMb` set the disk and traffic quota over the plan's (`modify-domain --quota` and `--bw`, sent only when the account does not already have the value, and again after a plan change, which resets them), and `letsEncrypt` set to `true` asks the panel for a Let's Encrypt certificate with renewal after a create (`generate-letsencrypt-cert --renew --check-first`; a refusal, for a domain that does not resolve yet, does not undo the account). An unusable value is refused before the panel is touched.
+- `IProvisioningPanelAccountPlugin`: one account is read by its reference, with the capability `provisioningPanelAccount`.
+- `IProvisioningPanelAccountRulesPlugin`: a user name and a domain are checked against the plugin's rules before an account is saved, with the capability `provisioningPanelAccountRules`.
+
+### Changed
+
+- Suspend, unsuspend, terminate and change password no longer read the account before the call: they send it, and read the account only when the panel refuses, which is what decides between already applied, not found and a real refusal. A first call is one request cheaper, and a repeat still ends in the same state.
+
 ## [1.2.3] - 2026-11-25
 
 ### Fixed

@@ -9,20 +9,20 @@ host create, suspend, change and remove hosting accounts on servers that run the
 panel's remote API. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package and reaches the panel only through the host's `IPanelTransport`.
 
-- Plugin id: `virtualmin`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`, server module `virtualmin`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `virtualmin`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin`, `provisioningPanelPackages`, `provisioningPanelAccount` and `provisioningPanelAccountRules`, server module `virtualmin`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
 ## What it does
 
-The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin` and `IProvisioningPanelPackagesPlugin`. An account is a top-level virtual server; its reference is the domain name. Only the ordinary account level is served: a request for a reseller is refused as another reason, and no user account is created or listed in its place.
+The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin`, `IProvisioningPanelPackagesPlugin`, `IProvisioningPanelAccountPlugin` (one account read by reference) and `IProvisioningPanelAccountRulesPlugin` (user name and domain checked before an account is saved, with the same rules the create applies; the panel states no name policy of its own through the remote API, so it can still refuse a name this check accepts). An account is a top-level virtual server; its reference is the domain name. Only the ordinary account level is served: a request for a reseller is refused as another reason, and no user account is created or listed in its place.
 
 | Host operation | Remote API program | Notes |
 |---|---|---|
 | Create | `create-domain` | Idempotent on the user name: an account the panel already holds for that user is answered as already existing, with its domain. The plan is checked against `list-plans` first (a plan name in another case is sent as the panel spells it). The plan's features and limits are applied. The client's e-mail address and name are sent when the host has them. |
-| Suspend | `disable-domain` | The reason is sent as the disable reason. A server that is already disabled is a success without a call. |
-| Unsuspend | `enable-domain` | A server that is already enabled is a success without a call. |
+| Suspend | `disable-domain` | The reason is sent as the disable reason. A server that is already disabled is a success: the panel refuses the repeat and the plugin reads the account to see it is. |
+| Unsuspend | `enable-domain` | A server that is already enabled is a success, read after the panel refuses the repeat. |
 | Terminate | `delete-domain` | A server that is already gone is answered as already applied, never as not found. |
 | Change package | `modify-domain` with the plan | The new plan's limits are applied. An account already on the plan is a success without a call. |
 | Change password | `modify-domain` with the password | Sets the owner's password. |
@@ -34,9 +34,25 @@ The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin
 | List accounts | `list-domains` (names only, then multi-line) | Pages of 100 top-level accounts by domain name: reference, domain, status, plan and the panel's login address. The cursor is the last domain name of the page. Each page reads the names of every server (a small answer) and then the details of its own 100, so no answer grows with the server. |
 
 Every call is a form POST to `/virtual-server/remote.cgi` with HTTP basic authentication and `json=1`, so no argument and no
-password is ever in an address. The plugin reads each account before it changes it, which is what makes a repeat after a lost
-answer end in the same state. When a change is refused, it reads the account again, because the change may have been made
-anyway.
+password is ever in an address. A repeat after a lost answer ends in the same state: when the panel refuses a change, the plugin reads the account,
+because the change may have been made anyway.
+
+## Product options
+
+The host stores per product choices next to the package and hands them to a create and a package change. The plugin reads
+these keys and ignores any other:
+
+| Key | Value | Effect |
+|---|---|---|
+| `diskQuotaMb` | whole megabytes, 1 to 10,000,000 | Sets the disk quota over the plan's with `modify-domain --quota`, counted in 1 KB quota blocks (the same assumption as the usage figures below). |
+| `bandwidthMb` | whole megabytes, 1 to 10,000,000 | Sets the traffic quota over the plan's with `modify-domain --bw`, which takes bytes. |
+| `letsEncrypt` | `true` or `false` | After a create, runs `generate-letsencrypt-cert --renew --check-first`. The panel checks that the domain is reachable first, so a domain that does not resolve to the server yet is refused by the panel; that does not undo the account and is not retried, so request the certificate in the panel once the domain resolves. |
+
+A quota is sent only when the account does not already have that value, so a repeat of a create or a package change sends
+nothing more, and a create that was cut off between the account and its quota finishes the quota on the host's retry.
+A plan change resets the limits to the plan's, so the quotas are applied again after it. A value that is not usable is
+refused before anything is sent. The panel's remote API documents no flag that adds or removes single features
+on an existing server (`modify-domain` has `--plan-features` only), so features follow the plan.
 
 ## Server settings
 
@@ -91,7 +107,7 @@ password for this user for the plugin alone and rotate it when staff change.
 
 ## Install
 
-Needs Hostpanel 0.10.0 or later: the plugin asks the transport for the client of a server (SDK 3.7.0), declares the login details capability (SDK 3.9.0), and builds the server address and lists packages with SDK 3.11.0, which the first host on that SDK, 0.10.0, reads.
+Needs Hostpanel 0.12.0 or later, the first release on SDK 3.19.0 (product options and the account and account rules capabilities). The plugin asks the transport for the client of a server (SDK 3.7.0), declares the login details capability (SDK 3.9.0), and builds the server address and lists packages with SDK 3.11.0, which the first host on that SDK, 0.10.0, reads.
 
 1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
@@ -170,7 +186,7 @@ The plugin follows the panel's own source (the public `virtualmin-gpl` repositor
   is the host's own earlier attempt and answers already applied.
 - An e-mail address that is clearly not one is left out of a create. Free texts (the suspend reason, the client name) have control
   characters replaced by spaces.
-- A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan.
+- A package change reads the account first: an account already on the plan is a success even if the panel no longer lists the plan. Suspend, unsuspend, terminate and change password send their call first and read the account only after a refusal, because the panel refuses a repeat.
 - A plan name is matched exactly first. Only when no plan has exactly that name does a name that differs in case match, and
   only if exactly one plan fits; a name that fits several plans is answered as an unknown package.
 - An answer is read up to 16 MB. A declared length over that is refused before a byte is read, and a body that stops
@@ -207,6 +223,7 @@ section with a `virtualmin version` line. Still not seen on a live server:
 - The disk quota in `server_block_quota` is counted in the panel's home quota block size (`quota_bsize("home")` in the
   source), which the plugin takes as 1 KB, the usual size. The listing does not state it. A panel with another block size
   reports a wrong disk quota; the used disk space is in bytes and is exact.
+- No test server was available for this release, so the items below stay unverified on a live panel; the flag names the plugin sends were checked against the panel's documentation pages for `create-domain`, `modify-domain` (`--quota`, `--bw`, `--apply-plan`) and `generate-letsencrypt-cert` (`--renew`, `--check-first`), which do not state the unit of `--quota`.
 - The panel's `Bandwidth` figures exist only when bandwidth accounting is switched on; with it off they are absent.
 - The sentence a panel prints for a program it does not have is `Remote program NAME does not exist`, as in the panel's
   language file and with the status word `error`, and the first Virtualmin release that has `create-login-link` is not

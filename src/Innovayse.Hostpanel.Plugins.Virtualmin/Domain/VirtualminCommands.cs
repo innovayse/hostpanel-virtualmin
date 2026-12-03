@@ -1,3 +1,4 @@
+using System.Globalization;
 using Innovayse.Hostpanel.Plugins.Virtualmin.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Virtualmin.Domain;
@@ -184,6 +185,44 @@ internal static class VirtualminCommands
             [
                 VirtualminParameter.Text(VirtualminParameterNames.Domain, domain),
                 VirtualminParameter.Text(VirtualminParameterNames.ApplyPlan, plan),
+            ]);
+    }
+
+    /// <summary>Sets the disk and traffic quotas of a virtual server, over the limits its plan gave it.</summary>
+    /// <param name="domain">The domain name.</param>
+    /// <param name="quotaBlocks">The disk quota in quota blocks, or <see langword="null"/> to leave it.</param>
+    /// <param name="bandwidthBytes">The traffic quota in bytes, or <see langword="null"/> to leave it.</param>
+    /// <returns>The call.</returns>
+    public static VirtualminCommand ChangeLimits(string domain, long? quotaBlocks, long? bandwidthBytes)
+    {
+        var parameters = new List<VirtualminParameter>
+        {
+            VirtualminParameter.Text(VirtualminParameterNames.Domain, domain),
+        };
+        if (quotaBlocks is { } quota)
+        {
+            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Quota, quota.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (bandwidthBytes is { } bandwidth)
+        {
+            parameters.Add(VirtualminParameter.Text(VirtualminParameterNames.Bandwidth, bandwidth.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return new VirtualminCommand(VirtualminProgram.ModifyDomain, parameters);
+    }
+
+    /// <summary>Requests a Let's Encrypt certificate for a virtual server and keeps it renewed.</summary>
+    /// <param name="domain">The domain name.</param>
+    /// <returns>The call. The panel checks that the domain is reachable first, so a domain that does not resolve yet does not use up the certificate authority's quota.</returns>
+    public static VirtualminCommand GenerateLetsEncryptCert(string domain)
+    {
+        return new VirtualminCommand(
+            VirtualminProgram.GenerateLetsEncryptCert,
+            [
+                VirtualminParameter.Text(VirtualminParameterNames.Domain, domain),
+                VirtualminParameter.Flag(VirtualminParameterNames.Renew),
+                VirtualminParameter.Flag(VirtualminParameterNames.CheckFirst),
             ]);
     }
 

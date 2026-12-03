@@ -58,16 +58,16 @@ internal sealed class VirtualminAccountWriter
     /// </exception>
     public Task<PanelActionResult> SuspendAsync(PanelSuspendContext context, CancellationToken ct)
     {
-        return OnExistingAccountAsync(
+        return OnAccountAsync(
             context.Server,
             context.Service,
-            (endpoint, current) => MoveToStateAsync(
+            (endpoint, domain) => MoveToStateAsync(
                 endpoint,
-                current,
-                VirtualminCommands.DisableDomain(current.Name, context.Reason),
+                domain,
+                VirtualminCommands.DisableDomain(domain, context.Reason),
                 found => found.IsDisabled,
-                ct),
-            ct);
+                PanelActionResult.NotFound,
+                ct));
     }
 
     /// <summary>Enables a disabled account.</summary>
@@ -79,16 +79,16 @@ internal sealed class VirtualminAccountWriter
     /// </exception>
     public Task<PanelActionResult> UnsuspendAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return OnExistingAccountAsync(
+        return OnAccountAsync(
             context.Server,
             context.Service,
-            (endpoint, current) => MoveToStateAsync(
+            (endpoint, domain) => MoveToStateAsync(
                 endpoint,
-                current,
-                VirtualminCommands.EnableDomain(current.Name),
+                domain,
+                VirtualminCommands.EnableDomain(domain),
                 found => !found.IsDisabled,
-                ct),
-            ct);
+                PanelActionResult.NotFound,
+                ct));
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ internal sealed class VirtualminAccountWriter
         return OnExistingAccountAsync(
             context.Server,
             context.Service,
-            (endpoint, current) => ChangePlanOnAsync(endpoint, current, context.Package.Name, ct),
+            (endpoint, current) => ChangePlanOnAsync(endpoint, current, context.Package.Name, context.ProductOptions, ct),
             ct);
     }
 
@@ -269,10 +269,15 @@ internal sealed class VirtualminAccountWriter
             return PanelCreateResult.Refused(PanelRefusalReason.PasswordRejected);
         }
 
+        if (!VirtualminProductOptions.TryRead(context.ProductOptions, out var options))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
+
         var existing = await _directory.FindByUsernameAsync(endpoint, context.Username, ct);
         if (existing is not null)
         {
-            return OwnedAccount(endpoint, existing, domain);
+            return await OwnedWithLimitsAsync(endpoint, existing, domain, options, ct);
         }
 
         var plan = await _directory.ResolvePlanAsync(endpoint, context.Package.Name, ct);
@@ -293,31 +298,82 @@ internal sealed class VirtualminAccountWriter
         var reply = await _api.SendAsync(endpoint, command, ct);
         if (reply.Succeeded)
         {
+            var applied = await ApplyLimitsAsync(endpoint, domain, null, null, options, ct);
+            if (applied.Refusal is { } refusal)
+            {
+                return PanelCreateResult.Refused(refusal);
+            }
+
+            if (options.LetsEncrypt)
+            {
+                await RequestCertificateAsync(endpoint, domain, ct);
+            }
+
             return PanelCreateResult.Created(domain, endpoint.ControlPanelUrl);
         }
 
         // The panel may have created the account and still refused the repeat of a call whose answer was lost.
         existing = await _directory.FindByUsernameAsync(endpoint, context.Username, ct);
         return existing is not null
-            ? OwnedAccount(endpoint, existing, domain)
+            ? await OwnedWithLimitsAsync(endpoint, existing, domain, options, ct)
             : PanelCreateResult.Refused(Refusal(reply, command));
+    }
+
+    /// <summary>
+    /// Answers a create for a user name that already owns an account, and finishes the quotas of the host's own earlier
+    /// attempt, which may have been cut off between the create and the limits.
+    /// </summary>
+    /// <param name="endpoint">The panel the account lives on.</param>
+    /// <param name="existing">The account the user name owns.</param>
+    /// <param name="requestedDomain">The domain the create asked for.</param>
+    /// <param name="options">The product's choices.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Already existing, or refused when the account is another's or its quotas are refused.</returns>
+    private async Task<PanelCreateResult> OwnedWithLimitsAsync(
+        VirtualminEndpoint endpoint,
+        VirtualminDomain existing,
+        string requestedDomain,
+        VirtualminProductOptions options,
+        CancellationToken ct)
+    {
+        var result = OwnedAccount(endpoint, existing, requestedDomain);
+        if (result.Outcome != PanelOperationOutcome.AlreadyApplied)
+        {
+            return result;
+        }
+
+        var applied = await ApplyLimitsAsync(endpoint, existing.Name, existing.DiskLimitBytes, existing.BandwidthLimitBytes, options, ct);
+        return applied.Refusal is { } refusal ? PanelCreateResult.Refused(refusal) : result;
     }
 
     /// <summary>The package change for an account that exists.</summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="current">The account as the panel holds it.</param>
     /// <param name="package">The package name the host holds.</param>
+    /// <param name="rawOptions">The host's per product choices, or <see langword="null"/>.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Succeeded, already applied, or refused (package unknown).</returns>
+    /// <returns>Succeeded, already applied, or refused (package unknown, or a quota the host stored that is unusable).</returns>
     private async Task<PanelActionResult> ChangePlanOnAsync(
         VirtualminEndpoint endpoint,
         VirtualminDomain current,
         string package,
+        IReadOnlyDictionary<string, string>? rawOptions,
         CancellationToken ct)
     {
+        if (!VirtualminProductOptions.TryRead(rawOptions, out var options))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         if (IsOnPlan(current, package))
         {
-            return PanelActionResult.AlreadyDone();
+            var kept = await ApplyLimitsAsync(endpoint, current.Name, current.DiskLimitBytes, current.BandwidthLimitBytes, options, ct);
+            if (kept.Refusal is { } reason)
+            {
+                return PanelActionResult.Refused(reason);
+            }
+
+            return kept.Sent ? PanelActionResult.Done() : PanelActionResult.AlreadyDone();
         }
 
         var plan = await _directory.ResolvePlanAsync(endpoint, package, ct);
@@ -326,47 +382,108 @@ internal sealed class VirtualminAccountWriter
             return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
-        return await MoveToStateAsync(
+        var moved = await MoveToStateAsync(
             endpoint,
-            current,
+            current.Name,
             VirtualminCommands.ChangePlan(current.Name, plan),
             found => IsOnPlan(found, plan),
+            PanelActionResult.NotFound,
             ct);
+        if (moved.Outcome is not (PanelOperationOutcome.Succeeded or PanelOperationOutcome.AlreadyApplied))
+        {
+            return moved;
+        }
+
+        // Applying a plan resets the limits to the plan's, so the choices of the product go on top of it afterwards.
+        var applied = await ApplyLimitsAsync(endpoint, current.Name, null, null, options, ct);
+        return applied.Refusal is { } refusal ? PanelActionResult.Refused(refusal) : moved;
     }
 
     /// <summary>
-    /// Brings an account to a wanted state with one call. An account already in the state is a success without a call;
-    /// when the call is refused the account is read again, because a lost answer or a concurrent call may have reached
-    /// the state anyway.
+    /// Sets the quotas a product asks for when the account does not already have them, so a repeat sends nothing.
     /// </summary>
     /// <param name="endpoint">The panel the account lives on.</param>
-    /// <param name="current">The account as the panel holds it.</param>
-    /// <param name="command">The call that reaches the state.</param>
-    /// <param name="isInState">Tells whether an account is already in the wanted state.</param>
+    /// <param name="domain">The account's domain name.</param>
+    /// <param name="diskLimitBytes">The disk quota the account has, or <see langword="null"/> when unknown or unlimited.</param>
+    /// <param name="bandwidthLimitBytes">The traffic quota the account has, or <see langword="null"/> when unknown or unlimited.</param>
+    /// <param name="options">The product's choices.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Succeeded, already applied or refused.</returns>
-    private async Task<PanelActionResult> MoveToStateAsync(
+    /// <returns>Whether a call was sent, and the reason when the panel refused it for a recognised final reason.</returns>
+    /// <exception cref="VirtualminPanelException">The panel refused the call for a reason the plugin does not recognise.</exception>
+    private async Task<(bool Sent, PanelRefusalReason? Refusal)> ApplyLimitsAsync(
         VirtualminEndpoint endpoint,
-        VirtualminDomain current,
-        VirtualminCommand command,
-        Func<VirtualminDomain, bool> isInState,
+        string domain,
+        long? diskLimitBytes,
+        long? bandwidthLimitBytes,
+        VirtualminProductOptions options,
         CancellationToken ct)
     {
-        if (isInState(current))
+        var quota = options.QuotaBlocks is { } blocks && blocks * VirtualminFigures.QuotaBlockBytes != diskLimitBytes
+            ? options.QuotaBlocks
+            : null;
+        var bandwidth = options.BandwidthBytes is { } bytes && bytes != bandwidthLimitBytes ? options.BandwidthBytes : null;
+        if (quota is null && bandwidth is null)
         {
-            return PanelActionResult.AlreadyDone();
+            return (false, null);
         }
 
+        var command = VirtualminCommands.ChangeLimits(domain, quota, bandwidth);
+        var reply = await _api.SendAsync(endpoint, command, ct);
+        if (reply.Succeeded)
+        {
+            return (true, null);
+        }
+
+        return (true, Refusal(reply, command));
+    }
+
+    /// <summary>
+    /// Asks the panel for a certificate for a new account. The request is best effort: a domain that does not resolve
+    /// to the server yet is refused by the panel's own reachability check, and that must not undo an account that was
+    /// created, so a refusal is not an error and the operator can request the certificate in the panel later.
+    /// </summary>
+    /// <param name="endpoint">The panel the account lives on.</param>
+    /// <param name="domain">The account's domain name.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the panel has answered.</returns>
+    private async Task RequestCertificateAsync(VirtualminEndpoint endpoint, string domain, CancellationToken ct)
+    {
+        _ = await _api.SendAsync(endpoint, VirtualminCommands.GenerateLetsEncryptCert(domain), ct);
+    }
+
+    /// <summary>
+    /// Brings an account to a wanted state with one call and no read before it: the panel's own refusal of a repeat is
+    /// what makes the plugin look. After a refusal the account is read, because a lost answer or a concurrent call may
+    /// have reached the state anyway, and an account the panel does not hold is answered as missing.
+    /// </summary>
+    /// <param name="endpoint">The panel the account lives on.</param>
+    /// <param name="domain">The account's domain name.</param>
+    /// <param name="command">The call that reaches the state.</param>
+    /// <param name="isInState">Tells whether an account is already in the wanted state.</param>
+    /// <param name="whenMissing">The answer for an account the panel does not hold.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, already applied, the missing answer or refused.</returns>
+    private async Task<PanelActionResult> MoveToStateAsync(
+        VirtualminEndpoint endpoint,
+        string domain,
+        VirtualminCommand command,
+        Func<VirtualminDomain, bool> isInState,
+        Func<PanelActionResult> whenMissing,
+        CancellationToken ct)
+    {
         var reply = await _api.SendAsync(endpoint, command, ct);
         if (reply.Succeeded)
         {
             return PanelActionResult.Done();
         }
 
-        var after = await _directory.FindDomainAsync(endpoint, current.Name, ct);
-        return after is not null && isInState(after)
-            ? PanelActionResult.AlreadyDone()
-            : PanelActionResult.Refused(Refusal(reply, command));
+        var after = await _directory.FindDomainAsync(endpoint, domain, ct);
+        if (after is null)
+        {
+            return whenMissing();
+        }
+
+        return isInState(after) ? PanelActionResult.AlreadyDone() : PanelActionResult.Refused(Refusal(reply, command));
     }
 
     /// <summary>The terminate, after the access check and the reference check.</summary>
@@ -376,32 +493,25 @@ internal sealed class VirtualminAccountWriter
     /// <returns>
     /// Succeeded when removed now, already applied when it is gone, refused when it stays for a recognised reason.
     /// </returns>
-    private async Task<PanelActionResult> TerminateOnAsync(
+    private Task<PanelActionResult> TerminateOnAsync(
         VirtualminEndpoint endpoint,
         string domain,
         CancellationToken ct)
     {
-        if (await _directory.FindDomainAsync(endpoint, domain, ct) is null)
-        {
-            return PanelActionResult.AlreadyDone();
-        }
-
-        var command = VirtualminCommands.DeleteDomain(domain);
-        var reply = await _api.SendAsync(endpoint, command, ct);
-        if (reply.Succeeded)
-        {
-            return PanelActionResult.Done();
-        }
-
         // Gone after a refusal means an earlier call or a concurrent one removed it: the wanted state is reached.
-        return await _directory.FindDomainAsync(endpoint, domain, ct) is null
-            ? PanelActionResult.AlreadyDone()
-            : PanelActionResult.Refused(Refusal(reply, command));
+        return MoveToStateAsync(
+            endpoint,
+            domain,
+            VirtualminCommands.DeleteDomain(domain),
+            _ => false,
+            PanelActionResult.AlreadyDone,
+            ct);
     }
 
     /// <summary>
-    /// The password change, after the access check and the reference check. The account is looked up before the
-    /// password is judged, so an account the panel does not hold is not found whatever password was sent.
+    /// The password change, after the access check and the reference check. A usable password is sent at once; the
+    /// account is looked up only when the change did not go through, so an account the panel does not hold is still
+    /// not found whatever password was sent.
     /// </summary>
     /// <param name="endpoint">The panel the account lives on.</param>
     /// <param name="domain">The account's domain name.</param>
@@ -414,20 +524,23 @@ internal sealed class VirtualminAccountWriter
         string newPassword,
         CancellationToken ct)
     {
-        if (await _directory.FindDomainAsync(endpoint, domain, ct) is null)
-        {
-            return PanelActionResult.NotFound();
-        }
-
         if (!VirtualminDomainRules.IsPassword(newPassword))
         {
-            return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
+            return await _directory.FindDomainAsync(endpoint, domain, ct) is null
+                ? PanelActionResult.NotFound()
+                : PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
         }
 
         var command = VirtualminCommands.ChangePassword(domain, newPassword);
         var reply = await _api.SendAsync(endpoint, command, ct);
-        return reply.Succeeded
-            ? PanelActionResult.Done()
+        if (reply.Succeeded)
+        {
+            return PanelActionResult.Done();
+        }
+
+        // The panel's refusal is read only after it was given: an account it does not hold is the real answer.
+        return await _directory.FindDomainAsync(endpoint, domain, ct) is null
+            ? PanelActionResult.NotFound()
             : PanelActionResult.Refused(Refusal(reply, command));
     }
 }

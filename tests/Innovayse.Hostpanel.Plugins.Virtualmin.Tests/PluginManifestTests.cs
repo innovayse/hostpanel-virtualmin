@@ -43,7 +43,7 @@ public sealed class PluginManifestTests
     /// promises mean.
     /// </summary>
     [Fact]
-    public void Manifest_Capabilities_DeclareThePanelLoginAndPackagesCapabilities()
+    public void Manifest_Capabilities_DeclareThePanelLoginPackagesAccountAndRulesCapabilities()
     {
         var manifest = Load();
 
@@ -53,10 +53,14 @@ public sealed class PluginManifestTests
                 PluginCapabilities.ProvisioningPanel,
                 PluginCapabilities.ProvisioningPanelLogin,
                 PluginCapabilities.ProvisioningPanelPackages,
+                PluginCapabilities.ProvisioningPanelAccount,
+                PluginCapabilities.ProvisioningPanelAccountRules,
             },
             manifest.Capabilities.ToArray());
         Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
         Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
+        Assert.True(typeof(IProvisioningPanelAccountPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
+        Assert.True(typeof(IProvisioningPanelAccountRulesPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(typeof(VirtualminPanelPlugin)));
     }
 
@@ -176,8 +180,9 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The plugin asks the transport for the client of a server (SDK 3.7.0), declares the login capability (SDK
-    /// 3.9.0) and builds the address with the shared address helper and lists packages (SDK 3.11.0), so it needs a
-    /// host that reads all of it: 0.10.0, the first host release on SDK 3.11.0. An older
+    /// 3.9.0), builds the address with the shared address helper and lists packages (SDK 3.11.0), and reads product
+    /// options on a create and a package change and declares the account and account rules capabilities (SDK 3.19.0),
+    /// so it needs a host that reads all of it: 0.12.0, the first host release on SDK 3.19.0. An older
     /// host would throw a missing method error or refuse the manifest.
     /// </summary>
     [Fact]
@@ -185,6 +190,7 @@ public sealed class PluginManifestTests
     {
         var manifest = Load();
 
-        Assert.Equal("0.10.0", manifest.MinHostVersion);
+        Assert.Equal("0.12.0", manifest.MinHostVersion);
+        Assert.Equal("3.19.0", manifest.SdkPackageVersion);
     }
 }
