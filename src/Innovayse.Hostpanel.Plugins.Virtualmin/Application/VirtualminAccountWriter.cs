@@ -365,7 +365,14 @@ internal sealed class VirtualminAccountWriter
             return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        if (IsOnPlan(current, package))
+        var plan = IsOnPlan(current, package) ? package : await _directory.ResolvePlanAsync(endpoint, package, ct);
+        if (plan is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
+        }
+
+        // The host may spell the plan in another case than the panel; the account is compared on the panel's spelling.
+        if (IsOnPlan(current, plan))
         {
             var kept = await ApplyLimitsAsync(endpoint, current.Name, current.DiskLimitBytes, current.BandwidthLimitBytes, options, ct);
             if (kept.Refusal is { } reason)
@@ -374,12 +381,6 @@ internal sealed class VirtualminAccountWriter
             }
 
             return kept.Sent ? PanelActionResult.Done() : PanelActionResult.AlreadyDone();
-        }
-
-        var plan = await _directory.ResolvePlanAsync(endpoint, package, ct);
-        if (plan is null)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
         var moved = await MoveToStateAsync(
